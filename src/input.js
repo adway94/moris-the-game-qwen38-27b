@@ -79,6 +79,10 @@ export class Input {
     return { dx, dy };
   }
 
+  consumeClick() {
+    this.justClicked = false;
+  }
+
   endFrame() {
     this.justPressed.clear();
     this.justClicked = false;

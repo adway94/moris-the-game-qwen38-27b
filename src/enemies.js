@@ -76,17 +76,19 @@ export class EnemySystem {
   // oleada: lista de tipos ["dron","dron","sprinter"] en puntos alejados del jugador
   spawnWave(list, player, sectorIdx = 0) {
     const pts = [];
-    for (let i = 0; i < list.length; i++) {
-      const a = (i / list.length) * Math.PI * 2 + Math.random() * 0.8;
-      const r = ARENA.half - 3;
-      pts.push({ x: Math.sin(a) * r, z: Math.cos(a) * r });
+    let guard = 0;
+    while (pts.length < list.length && guard++ < 240) {
+      const a = Math.random() * Math.PI * 2;
+      const r = ARENA.half - 2.5 - Math.random() * 3;
+      const p = { x: Math.sin(a) * r, z: Math.cos(a) * r };
+      if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 8) continue;
+      pts.push(p);
     }
-    // aleja del jugador lo posible
-    pts.sort((p, q) => {
-      const dp = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-      const dq = Math.hypot(q.x - player.pos.x, q.z - player.pos.z);
-      return dq - dp;
-    });
+    // respaldo: anillo fijo (por si el azar no alcanza)
+    while (pts.length < list.length) {
+      const a = (pts.length / list.length) * Math.PI * 2 + 0.7;
+      pts.push({ x: Math.sin(a) * (ARENA.half - 2.5), z: Math.cos(a) * (ARENA.half - 2.5) });
+    }
     const spawned = [];
     list.forEach((type, i) => {
       spawned.push(this.spawn(type, pts[i], sectorIdx));
@@ -173,6 +175,28 @@ export class EnemySystem {
         continue;
       }
       this._updateEnemy(e, dt, player, cb);
+    }
+    // separación barata: que no se amontonen encima
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (a.dying) continue;
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const c = this.enemies[j];
+        if (c.dying) continue;
+        const dx = c.pos.x - a.pos.x;
+        const dz = c.pos.z - a.pos.z;
+        const d = Math.hypot(dx, dz);
+        const min = (a.size + c.size) * 0.9;
+        if (d > 1e-4 && d < min) {
+          const push = (min - d) * 0.5;
+          const nx = dx / d;
+          const nz = dz / d;
+          a.pos.x -= nx * push;
+          a.pos.z -= nz * push;
+          c.pos.x += nx * push;
+          c.pos.z += nz * push;
+        }
+      }
     }
     this._updateProjectiles(dt, player, cb);
     this._updateZones(dt, player, cb);

@@ -3,8 +3,9 @@
 import { sfx } from './audio.js';
 
 export class Terminal {
-  constructor(el) {
+  constructor(el, input) {
     this.el = el;
+    this.input = input; // opcional: para consumir el clic de "saltar"
     this.onComplete = null;
     this.showing = false;
     this.full = '';
@@ -52,6 +53,8 @@ export class Terminal {
       this.done = true;
       this._render();
       sfx.ui();
+      // el mismo clic que saltó el texto no debe confirmar la terminal
+      if (this.input) this.input.consumeClick();
     } else {
       this._finish();
     }

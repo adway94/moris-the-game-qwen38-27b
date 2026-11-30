@@ -8,15 +8,15 @@ import { sfx, flameOn, flameOff, chargeStart, chargeStop } from './audio.js';
 
 export const WEAPONS = [
   { id: 'punos',      name: 'PUÑOS',         type: 'melee',      dmg: 25,  rate: 0.4,  mag: -1,  reserve: -1,  reload: 0,   spread: 0 },
-  { id: 'vecinal',    name: 'VECINAL',       type: 'hitscan',    dmg: 34,  rate: 0.35, mag: 8,   reserve: 48,  reload: 1.1, spread: 0.012 },
-  { id: 'moris12',    name: 'MORIS-12',      type: 'hitscan',    dmg: 9,   pellets: 8, rate: 0.9, mag: 6,   reserve: 30,  reload: 1.6, spread: 0.085 },
-  { id: 'amet',       name: 'AMETRALLADORA', type: 'hitscan',    dmg: 12,  rate: 0.09, mag: 30,  reserve: 90,  reload: 1.8, spread: 0.045, auto: true },
-  { id: 'asador',     name: 'ASADOR',        type: 'flame',      dmg: 4,   rate: 0.06, mag: 40,  reserve: 80,  reload: 2.2, spread: 0, auto: true },
-  { id: 'kira',       name: 'KIRA',          type: 'hitscan',    dmg: 26,  rate: 0.12, mag: 12,  reserve: 48,  reload: 1.3, spread: 0.004, pierce: true },
-  { id: 'mate',       name: 'MATE',          type: 'projectile', dmg: 40,  rate: 1.2,  mag: 3,   reserve: 12,  reload: 2.0, speed: 15, bounces: 4 },
-  { id: 'chango',     name: 'CHANGÓ',        type: 'projectile', dmg: 85,  rate: 1.5,  mag: 2,   reserve: 8,   reload: 2.4, speed: 18, explode: 4 },
-  { id: 'riell',      name: 'RIEL',          type: 'rail',       dmgMin: 120, dmgMax: 400, chargeTime: 1.4, mag: 4, reserve: 12, reload: 1.8, spread: 0 },
-  { id: 'compilador', name: 'COMPILADOR',    type: 'bfg',        dmg: 160, rate: 2.5,  mag: 1,   reserve: 3,   reload: 3.0, speed: 13, explode: 6 },
+  { id: 'vecinal',    name: 'VECINAL',       type: 'hitscan',    dmg: 34,  rate: 0.35, mag: 8,   reserve: 64,  reload: 1.1, spread: 0.012 },
+  { id: 'moris12',    name: 'MORIS-12',      type: 'hitscan',    dmg: 9,   pellets: 8, rate: 0.9, mag: 6,   reserve: 36,  reload: 1.6, spread: 0.085 },
+  { id: 'amet',       name: 'AMETRALLADORA', type: 'hitscan',    dmg: 12,  rate: 0.09, mag: 30,  reserve: 120, reload: 1.8, spread: 0.045, auto: true },
+  { id: 'asador',     name: 'ASADOR',        type: 'flame',      dmg: 4,   rate: 0.06, mag: 40,  reserve: 100, reload: 2.2, spread: 0, auto: true },
+  { id: 'kira',       name: 'KIRA',          type: 'hitscan',    dmg: 26,  rate: 0.12, mag: 12,  reserve: 60,  reload: 1.3, spread: 0.004, pierce: true },
+  { id: 'mate',       name: 'MATE',          type: 'projectile', dmg: 40,  rate: 1.2,  mag: 3,   reserve: 18,  reload: 2.0, speed: 15, bounces: 4 },
+  { id: 'chango',     name: 'CHANGÓ',        type: 'projectile', dmg: 85,  rate: 1.5,  mag: 2,   reserve: 12,  reload: 2.4, speed: 18, explode: 4 },
+  { id: 'riell',      name: 'RIEL',          type: 'rail',       dmgMin: 120, dmgMax: 400, chargeTime: 1.4, mag: 4, reserve: 16, reload: 1.8, spread: 0 },
+  { id: 'compilador', name: 'COMPILADOR',    type: 'bfg',        dmg: 160, rate: 2.5,  mag: 1,   reserve: 4,   reload: 3.0, speed: 13, explode: 6 },
 ];
 
 // color de traza por arma

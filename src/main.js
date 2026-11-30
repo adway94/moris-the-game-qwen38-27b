@@ -56,7 +56,7 @@ const hud = new Hud(hudCanvas);
 const weapons = new Weapons(scene);
 const enemySys = new EnemySystem(scene);
 const bossSys = new BossSystem(scene, enemySys);
-const terminal = new Terminal(termEl);
+const terminal = new Terminal(termEl, input);
 
 let killfeed = [];
 let deathT = 0;
@@ -159,7 +159,21 @@ function showPause() {
   overlay.innerHTML =
     '<div class="ov-title">PAUSA</div>' +
     '<div class="ov-line">el ascensor te espera</div>' +
+    '<div class="ov-line" style="opacity:.55">WASD mover · mouse apuntar · R recargar · 1-0 armas · T retro · M silencio</div>' +
     '<div class="ov-hint">[ CLIC PARA VOLVER ]</div>';
+  overlay.hidden = false;
+}
+
+function showVictory() {
+  game.state = 'title';
+  const sv = loadSave();
+  const best = sv ? sv.best : game.score;
+  overlay.innerHTML =
+    '<div class="ov-title">MISIÓN CUMPLIDA</div>' +
+    '<div class="ov-line">la estación CÓRDOBA-7 vuelve a manos de carne y hueso</div>' +
+    `<div class="ov-line" style="color:#fff">PUNTOS: ${game.score}</div>` +
+    `<div class="ov-line" style="opacity:.7">récord: ${best}</div>` +
+    '<div class="ov-actions"><div class="ov-btn" data-act="title">[ VOLVER AL TÍTULO ]</div></div>';
   overlay.hidden = false;
 }
 
@@ -183,6 +197,10 @@ overlay.addEventListener('click', (e) => {
     sfx.click();
     const btn = e.target.closest('.ov-btn');
     const act = btn ? btn.dataset.act : 'new';
+    if (act === 'title') {
+      toTitle();
+      return;
+    }
     const sv = loadSave();
     if (act === 'cont' && sv) {
       startCampaign(sv.sector, sv.lives);
@@ -208,6 +226,10 @@ input.onLockChange((locked, self) => {
 });
 
 showTitle();
+document.body.classList.add('retro'); // scanlines ON al inicio (retro ON)
+
+// hook de debugging/testing (no forma parte del juego)
+window.__MORIS = { game, player, enemySys, bossSys, weapons, targets, retro, scene, camera, hud };
 
 // --- loop ---
 let last = performance.now();
@@ -217,7 +239,10 @@ function frame(now) {
   last = now;
   game.t += dt;
 
-  if (input.justPressed.has('KeyT')) retro.toggleRetro();
+  if (input.justPressed.has('KeyT')) {
+    retro.toggleRetro();
+    document.body.classList.toggle('retro', retro.retroOn);
+  }
   if (input.justPressed.has('KeyM')) {
     setMuted(!isMuted());
     sfx.ui();
@@ -244,8 +269,8 @@ function frame(now) {
       },
       onPickup: (kind) => {
         if (kind === 'health') {
-          player.health = Math.min(PLAYER.maxHealth, player.health + 25);
-          killPush('SALUD +25', '#5dff6e');
+          player.health = Math.min(PLAYER.maxHealth, player.health + 30);
+          killPush('SALUD +30', '#5dff6e');
         } else {
           const add = weapons.grabAmmo();
           killPush(`MUNICIÓN +${add}`, '#ffd23e');
@@ -285,34 +310,40 @@ function frame(now) {
         killPush(`OLEADA ${game.waveIdx + 1}/${S.waves.length}`, '#9ff2ff');
       }
     } else if (game.phase === 'boss') {
-      if (game.phaseT <= 0 && !bossSys.boss && !game.bossDied) {
+      if (game.phaseT <= 0 && !bossSys.boss) {
         bossSys.spawnBoss(S.boss, { x: 0, z: -9 }, game.sector);
         startMusic(game.sector, true);
         killPush(`JEFE: ${BOSS_DEFS[S.boss].name}`, '#ff3e4e');
       }
-      if (game.bossDied && !bossSys.boss) {
-        game.lives = Math.min(5, game.lives + 1);
-        const best = Math.max((loadSave() || { best: 0 }).best, game.score);
-        game.victory = game.sector + 1 >= SECTORS.length;
-        if (game.victory) {
-          writeSave({ sector: SECTORS.length - 1, lives: game.lives, best });
-        } else {
-          writeSave({ sector: game.sector + 1, lives: game.lives, best });
-        }
-        game.phase = 'elevator';
-        game.phaseT = 2.5;
-        killPush('JEFE ELIMINADO  +1000', '#ffd23e');
-        stopMusic();
-        sfx.elevator();
-        input.unlock();
+    }
+
+    // jefe eliminado (en cualquier fase): +1 vida, guardado y ascensor
+    if (
+      game.bossDied && !bossSys.boss &&
+      game.phase !== 'elevator' && game.phase !== 'terminal' && game.phase !== 'clear'
+    ) {
+      game.lives = Math.min(5, game.lives + 1);
+      const best = Math.max((loadSave() || { best: 0 }).best, game.score);
+      game.victory = game.sector + 1 >= SECTORS.length;
+      if (game.victory) {
+        writeSave({ sector: SECTORS.length - 1, lives: game.lives, best });
+      } else {
+        writeSave({ sector: game.sector + 1, lives: game.lives, best });
       }
-    } else if (game.phase === 'elevator') {
+      game.phase = 'elevator';
+      game.phaseT = 2.5;
+      killPush('JEFE ELIMINADO  +1000', '#ffd23e');
+      stopMusic();
+      sfx.elevator();
+      input.unlock();
+    }
+    if (game.phase === 'elevator') {
       const k = 1 - game.phaseT / 2.5;
       fade.style.opacity = String(Math.min(1, Math.max(0, k * 1.5)));
       if (game.phaseT <= 0) {
         game.phase = 'terminal'; // no se procesa: lo maneja el estado terminal
         if (game.victory) {
-          showTerminal(STORY.victory, () => toTitle());
+          showTerminal(STORY.victory, () => showVictory());
         } else {
           showTerminal(STORY.sectors[game.sector].lines, () => {
             nextSector();

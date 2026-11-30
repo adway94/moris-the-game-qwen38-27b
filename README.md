@@ -1,0 +1,83 @@
+# MORIS // ARENA
+
+Boomer-shooter retro en primera persona. Solo HTML + JS + three.js r160 (vendorizado en `vendor/`).
+**Cero assets binarios**: todo el arte es pixel art dibujado con `fillRect` en canvas, todo el audio
+es síntesis WebAudio. El guion va en español rioplatense, narrado por la IA MORIS-9
+(que, spoiler, es la jefa final).
+
+## Cómo jugar
+
+```bash
+python3 -m http.server 8000
+# abrir http://127.0.0.1:8000
+```
+
+(No funciona con `file://`: el import map necesita HTTP.)
+
+### Controles
+
+| Tecla | Acción |
+| --- | --- |
+| WASD | mover |
+| Mouse | apuntar (pointer lock) |
+| Clic izq. | disparar |
+| ESPACIO | saltar |
+| R | recargar |
+| 1-0 / rueda | cambiar de arma |
+| ESC | pausa |
+| T | toggle look retro (bloom + scanlines) |
+| M | silencio |
+
+En la terminal MORIS-9: **clic 1** salta el typewriter, **clic 2 / Enter / ESPACIO** confirma.
+
+### Lo que hay
+
+- 5 sectores (CRIOPODS, INVERNADERO, REACTOR, CRIPTA, NÚCLEO), cada uno con oleadas y un jefe:
+  **Criopylot** (ráfaga radial telegrafada + carga), **Padre Huerta** (brote de minions + muro de vid),
+  **Fundidor** (marea de lava que cierra + ráfagas dirigidas), **Confesor** (teletransportes + orbes homing)
+  y **MORIS-9** (3 fases: ráfagas, láseres en cruz, orbes de censura + invocaciones).
+- 10 armas desde el inicio, con munición limitada y recarga:
+  PUÑOS · VECINAL (semi) · MORIS-12 (escopeta) · AMETRALLADORA · ASADOR (flame) · KIRA (perforante) ·
+  MATE (rebota) · CHANGÓ (explosivo) · RIEL (mantener para cargar, soltar para disparar) · COMPILADOR (BFG).
+- Vidas (3 al empezar, +1 por sector, tope 5), guardado en `localStorage` (sector, vidas, récord),
+  pantalla de título con CONTINUAR, ascensor entre sectores y pantalla de victoria con puntaje.
+
+## Estructura
+
+```
+index.html        import map (three → vendor/), canvases 480×270, overlay/terminal/scanlines
+src/config.js     W/H, jugador, arena, los 5 sectores (paletas, obstáculos, oleadas, jefe)
+src/main.js       boot, game loop, estados (title/play/pause/terminal), flujo de campaña
+src/retro.js      renderer + EffectComposer (RenderPass → UnrealBloomPass → OutputPass), toggle T
+src/input.js      teclado, mouse con pointer lock, rueda
+src/player.js     movimiento, salto, colisión círculo-vs-AABB, daño
+src/arena.js      piso procedural, muros, obstáculos, luces, niebla por sector
+src/hud.js        canvas 2D a baja resolución: vida, score, sector, crosshair, killfeed, barra de jefe
+src/weapons.js    las 10 armas: hitscan, flame, proyectiles, rail con carga, BFG; tracers, sparks
+src/enemies.js    billboards pixel art, 6 conductas, proyectiles enemigos, zonas de veneno, drops
+src/bosses.js     el sistema de jefes + telegrafos (anillos, círculos, bandas)
+src/terminal.js   MORIS-9: typewriter verde fósforo, skippable
+src/story.js      guion (intro, ascensores, game over, victoria)
+src/save.js       localStorage
+src/audio.js      sfx y música secuenciada por sector, 100% WebAudio
+src/pixelart.js   helpers de pixel art + arte de armas, enemigos, pickups y jefes
+tools/check.mjs   verificación estática (sintaxis ESM, grafo de imports, http.server + curl, smoke)
+tools/headless-test.cjs  runtime en Chrome headless: recorre la campaña completa y falla si hay
+                          cualquier error de consola / pageerror / requestfailed
+```
+
+Resolución interna 480×270 estirada con `image-rendering: pixelated`; el look retro agrega bloom y
+scanlines CSS (tecla T).
+
+## Verificación
+
+```bash
+node tools/check.mjs          # estática + curl 200 a todos los módulos (sin navegador)
+node tools/headless-test.cjs  # runtime: requiere puppeteer (fuera del repo, por ej. en un dir
+                              # scratch, o MORIS_PUPPETEER_DIR=/ruta) y Chrome instalado
+```
+
+El test headless sirve el juego con `python3 -m http.server`, carga la página real en Chrome
+headless (WebGL por SwiftShader) y recorre: título → terminal intro → sector 1 (disparos,
+recargas, cambio de arma, kills) → y fuerza a los 5 jefes pasando cada ascensor/terminal hasta
+la pantalla de victoria. Cualquier error de consola lo hace fallar.
