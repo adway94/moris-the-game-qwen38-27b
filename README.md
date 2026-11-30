@@ -99,3 +99,8 @@ verificación (`tools/check.mjs` + el test headless).
 | Tokens | 205.057 generados + 182.664 de prompt = 387.721 en 124 completions |
 | Duración | ~3,1 h de agente, 11 commits (plan + M1–M10) |
 | Aceptación draft | 19,9 % (ngram-mod, mean len 13,75) |
+
+Playtest humano: jugable y correcto, pero **por debajo del build original** hecho por un modelo
+bastante más grande (125B serving) con más iteración. El 27B Q4 recuperó el alcance funcional
+(5 sectores, 10 armas, QA propia) en 3 h en una sola 3090; lo que no alcanzó es el pulido de
+game feel y balance.
