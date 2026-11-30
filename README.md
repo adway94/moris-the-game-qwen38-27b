@@ -81,3 +81,21 @@ El test headless sirve el juego con `python3 -m http.server`, carga la página r
 headless (WebGL por SwiftShader) y recorre: título → terminal intro → sector 1 (disparos,
 recargas, cambio de arma, kills) → y fuerza a los 5 jefes pasando cada ascensor/terminal hasta
 la pantalla de victoria. Cualquier error de consola lo hace fallar.
+
+## Cómo se construyó
+
+Todo el código de este repo fue escrito por un **LLM local** corriendo como agente de código,
+a partir de un brief de **una sola página** (`PROMPT.md`): ni spec detallada, ni código de
+referencia. El agente se autogestionó milestones, commits incrementales y su propia batería de
+verificación (`tools/check.mjs` + el test headless).
+
+| | |
+| --- | --- |
+| Modelo | Qwen3.8-27B, GGUF Q4_K_M, contexto 256k |
+| Motor | llama.cpp (`llama-server`), FA on, KV q4_0, spec-decoding `ngram-mod` |
+| Hardware | 1× RTX 3090 24 GB, Linux |
+| Decode | 17,6 tok/s efectivos (promedio ponderado sobre todo el run) |
+| Prefill | 284,5 tok/s |
+| Tokens | 205.057 generados + 182.664 de prompt = 387.721 en 124 completions |
+| Duración | ~3,1 h de agente, 11 commits (plan + M1–M10) |
+| Aceptación draft | 19,9 % (ngram-mod, mean len 13,75) |
