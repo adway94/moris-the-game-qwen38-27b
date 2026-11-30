@@ -65,7 +65,7 @@ export class Arena {
       strip.position.set(x, h - 0.14, z);
       this.group.add(strip);
       if (h >= 1.4) {
-        this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+        this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h });
       }
     }
 

@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { Arena } from './arena.js';
 import { Hud } from './hud.js';
 import { Weapons } from './weapons.js';
+import { initAudio, setMuted, isMuted, sfx, startMusic, stopMusic, setMusicDucked, isMusicPlaying } from './audio.js';
 
 const gl = document.getElementById('gl');
 const hudCanvas = document.getElementById('hud');
@@ -39,7 +40,8 @@ let arena = new Arena(scene, 0);
 const player = new Player();
 player.respawn();
 const hud = new Hud(hudCanvas);
-const weapons = new Weapons();
+const weapons = new Weapons(scene);
+let enemies = []; // M5: los llena el sistema de enemigos
 
 // --- overlay DOM (título/pausa; se pule en M10) ---
 function showOverlay(title, lines) {
@@ -53,15 +55,23 @@ function showOverlay(title, lines) {
 function startPlay() {
   game.state = 'play';
   overlay.hidden = true;
+  setMusicDucked(false);
   input.lock();
+  if (!isMusicPlaying()) startMusic(game.sector);
 }
 
 overlay.addEventListener('click', () => {
-  if (game.state === 'title' || game.state === 'pause') startPlay();
+  if (game.state === 'title' || game.state === 'pause') {
+    initAudio();
+    sfx.click();
+    startPlay();
+  }
 });
 input.onLockChange((locked) => {
   if (!locked && game.state === 'play') {
     game.state = 'pause';
+    setMusicDucked(true);
+    sfx.ui();
     showOverlay('PAUSA', ['el ascensor te espera', 'ESC o clic para volver']);
   }
 });
@@ -76,12 +86,18 @@ function frame(now) {
   game.t += dt;
 
   if (input.justPressed.has('KeyT')) retro.toggleRetro();
+  if (input.justPressed.has('KeyM')) {
+    setMuted(!isMuted());
+    sfx.ui();
+  }
 
   if (game.state === 'play') {
     const { dx, dy } = input.consumeMouse();
     player.look(dx, dy);
     player.update(dt, input, arena);
     weapons.update(dt, input);
+    weapons.tryFire(input, player, enemies, arena);
+    weapons.updateFx(dt);
     camera.position.set(player.pos.x, player.y + PLAYER.eye + player.bobOffset, player.pos.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
   } else {
