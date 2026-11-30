@@ -264,3 +264,122 @@ export function buildWeaponArt() {
 }
 
 export const WEAPON_ART = buildWeaponArt();
+
+// ---------------------------------------------------------------------------
+// Sprites de enemigos (M5): billboards pixel art. El cañonero "escupe" y el
+// "volador" orbita; todos se teñen por sector vía material.color.
+// ---------------------------------------------------------------------------
+const ENEMY_DEFS = {
+  dron: {
+    matrix: [
+      'RR........RR',
+      '.RRR....RRR.',
+      '..RRBBBBRR..',
+      '...BBBBBB...',
+      '..BBEEEEBB..',
+      '..BBEEWEBB..',
+      '...BBBBBB...',
+      '..BB....BB..',
+      '.BB......BB.',
+    ],
+    palette: { R: '#35e8ff', B: '#1c2c3c', E: '#9ff2ff', W: '#ffffff' },
+  },
+  sprinter: {
+    matrix: [
+      '....GGGG....',
+      '..GGGGGGGG..',
+      '.GGRRGGRRGG.',
+      '.GGGGGGGGGG.',
+      'GGGWWWWWWGGG',
+      'GGGGGGGGGGGG',
+      '.GG.GGGG.GG.',
+      '.G...GG...G.',
+    ],
+    palette: { G: '#3c4a2c', R: '#ffd23e', W: '#ffffff' },
+  },
+  tanque: {
+    matrix: [
+      '..BBBBBBBBBB..',
+      '.BBBBBBBBBBBB.',
+      'BBBRRBBBBRRBBB',
+      'BBBBBBBBBBBBBB',
+      'BBBBBBBBBBBBBB',
+      'BBB.BBBBBB.BBB',
+      'BBB.BBBBBB.BBB',
+      '.BBB.BBBB.BBB.',
+      '.BBB.....BBB..',
+    ],
+    palette: { B: '#2c3038', R: '#ff3e4e' },
+  },
+  escupidor: {
+    matrix: [
+      '...GGGGGG...',
+      '..GGGGGGGG..',
+      '.GGRRGGRRGG.',
+      '.GGGGGGGGGG.',
+      'GGGMMMMMMGGG',
+      'GGGMWWWWMMGG',
+      'GGGMMMMMMGGG',
+      '..GGGGGGGG..',
+      '..GG....GG..',
+    ],
+    palette: { G: '#4a5a2c', R: '#d8ff5e', M: '#5a1a1a', W: '#ffffff' },
+  },
+  manchudo: {
+    matrix: [
+      '....SSSS....',
+      '..SSSSSSSS..',
+      '.SSSSSSSSSS.',
+      'SSSSSSSSSSSS',
+      'SSSRRSSSSRRS',
+      'SSSSSSSSSSSS',
+      'SSSSSSSSSSSS',
+      '.SSSSSSSSSS.',
+      '.SS.SSSS.SS.',
+    ],
+    palette: { S: '#3f6e2a', R: '#ff3e4e' },
+  },
+  volador: {
+    matrix: [
+      'W..........W',
+      'WW........WW',
+      'WWW......WWW',
+      '.WWWBBBBWWW.',
+      '..BWWRRWWB..',
+      '..BWWWWWWB..',
+      '...BBBBBB...',
+      '....B..B....',
+    ],
+    palette: { W: '#7e5dff', B: '#241a30', R: '#ff3e4e' },
+  },
+};
+
+// pickups
+const PICKUP_DEFS = {
+  health: {
+    matrix: ['...G...', '...G...', 'GGGGGGG', 'GGGGGGG', 'GGGGGGG', '...G...', '...G...'],
+    palette: { G: '#5dff6e' },
+  },
+  ammo: {
+    matrix: ['...Y...', '...Y...', '..YYY..', '..YYY..', '..YYY..', '.YYYYY.', '..YYY..', '..YYY..'],
+    palette: { Y: '#ffd23e' },
+  },
+};
+
+function buildArt(defs) {
+  const out = {};
+  for (const [k, d] of Object.entries(defs)) {
+    const w = Math.max(...d.matrix.map((r) => r.length));
+    const c = makeCanvas(w, d.matrix.length);
+    drawMatrix(c.getContext('2d'), d.matrix, d.palette);
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.colorSpace = THREE.SRGBColorSpace;
+    out[k] = t;
+  }
+  return out;
+}
+
+export const ENEMY_ART = buildArt(ENEMY_DEFS);
+export const PICKUP_ART = buildArt(PICKUP_DEFS);

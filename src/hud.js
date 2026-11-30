@@ -21,6 +21,40 @@ export class Hud {
     this._top(s);
     this._health(s);
     this._weapon(s);
+    this._killfeed(s);
+    this._message(s);
+  }
+
+  _message(s) {
+    if (!s.message) return;
+    const g = this.ctx;
+    g.font = '8px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    const wtxt = g.measureText(s.message).width;
+    g.fillRect(W / 2 - wtxt / 2 - 6, H / 2 + 18, wtxt + 12, 12);
+    g.fillStyle = '#5dff6e';
+    g.fillText(s.message, W / 2, H / 2 + 24);
+    g.textAlign = 'left';
+  }
+
+  _killfeed(s) {
+    if (!s.killfeed || !s.killfeed.length) return;
+    const g = this.ctx;
+    g.font = '7px monospace';
+    g.textAlign = 'right';
+    g.textBaseline = 'top';
+    s.killfeed.slice(-4).forEach((k, i) => {
+      g.globalAlpha = Math.min(1, k.t / 0.5);
+      const wtxt = g.measureText(k.text).width;
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(W - 14 - wtxt, 22 + i * 10, wtxt + 8, 9);
+      g.fillStyle = k.color || '#ffffff';
+      g.fillText(k.text, W - 10, 24 + i * 10);
+    });
+    g.globalAlpha = 1;
+    g.textAlign = 'left';
   }
 
   _crosshair(s) {

@@ -170,12 +170,25 @@ export class Weapons {
     if (this.def.type !== 'rail') this.charge = 0;
   }
 
+  grabAmmo() {
+    // suma munición a un arma aleatoria que lleve cargador
+    const cands = WEAPONS.map((d, i) => ({ d, i })).filter((c) => c.d.mag >= 0);
+    const c = cands[(Math.random() * cands.length) | 0];
+    const add = Math.max(6, c.d.mag * 2);
+    this.slots[c.i].reserve += add;
+    return add;
+  }
+
   // ------------------------------------------------------------- disparo
   tryFire(input, player, enemies, arena) {
     const def = this.def;
     if (def.type === 'melee') return this._fireMelee(player, enemies);
     if (def.type === 'hitscan') return this._fireHitscan(input, player, enemies, arena);
     return false; // flame / projectile / rail / bfg: M6
+  }
+
+  _enemyList(enemies) {
+    return enemies && enemies.enemies ? enemies.enemies : enemies || [];
   }
 
   _origin(player) {
@@ -195,7 +208,7 @@ export class Weapons {
     const o = this._origin(player);
     const dir = camDir(player.yaw, player.pitch);
     let hit = false;
-    for (const e of enemies) {
+    for (const e of this._enemyList(enemies)) {
       if (e.dead) continue;
       const dx = e.pos.x - o.x;
       const dy = e.pos.y + e.height * 0.55 - o.y;
@@ -240,11 +253,12 @@ export class Weapons {
     const origin = this._origin(player);
     const muzzle = this._muzzlePos(player, camDir(player.yaw, player.pitch));
     const color = TRACER_COLOR[def.id] || 0xffffff;
+    const list = this._enemyList(enemies);
     for (let p = 0; p < (def.pellets || 1); p++) {
       const dir = this._spreadDir(player);
       const wallT = raycastArena(origin, dir, arena);
       let endT = wallT;
-      const hits = raycastEnemies(origin, dir, enemies);
+      const hits = raycastEnemies(origin, dir, list);
       if (def.pierce) {
         for (const h of hits) {
           if (h.t > endT) break;

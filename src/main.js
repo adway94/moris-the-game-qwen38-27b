@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { Arena } from './arena.js';
 import { Hud } from './hud.js';
 import { Weapons } from './weapons.js';
+import { EnemySystem } from './enemies.js';
 import { initAudio, setMuted, isMuted, sfx, startMusic, stopMusic, setMusicDucked, isMusicPlaying } from './audio.js';
 
 const gl = document.getElementById('gl');
@@ -41,7 +42,22 @@ const player = new Player();
 player.respawn();
 const hud = new Hud(hudCanvas);
 const weapons = new Weapons(scene);
-let enemies = []; // M5: los llena el sistema de enemigos
+const enemySys = new EnemySystem(scene);
+let enemies = enemySys; // alias para el loop
+let killfeed = [];
+let waveCooldown = 0;
+let deathT = 0;
+
+enemySys.onKill = (e) => {
+  game.score += e.T.score;
+  killfeed.push({ text: `${e.type.toUpperCase()}  +${e.T.score}`, t: 3, color: '#ffffff' });
+  if (killfeed.length > 5) killfeed.shift();
+};
+
+function killPush(text, color) {
+  killfeed.push({ text, t: 3, color });
+  if (killfeed.length > 5) killfeed.shift();
+}
 
 // --- overlay DOM (título/pausa; se pule en M10) ---
 function showOverlay(title, lines) {
@@ -94,10 +110,51 @@ function frame(now) {
   if (game.state === 'play') {
     const { dx, dy } = input.consumeMouse();
     player.look(dx, dy);
+    const wasGround = player.onGround;
     player.update(dt, input, arena);
+    if (wasGround && !player.onGround) sfx.jump();
+    else if (!wasGround && player.onGround) sfx.land();
     weapons.update(dt, input);
     weapons.tryFire(input, player, enemies, arena);
     weapons.updateFx(dt);
+
+    // enemigos
+    enemySys.update(dt, player, {
+      sectorIdx: game.sector,
+      onPlayerHit: (d) => {
+        if (player.damage(d)) sfx.hurt();
+      },
+      onPickup: (kind) => {
+        if (kind === 'health') {
+          player.health = Math.min(PLAYER.maxHealth, player.health + 25);
+          killPush('SALUD +25', '#5dff6e');
+        } else {
+          const add = weapons.grabAmmo();
+          killPush(`MUNICIÓN +${add}`, '#ffd23e');
+        }
+      },
+    });
+
+    // oleada de prueba (M7: sistema de oleadas real)
+    if (!player.dead && enemySys.aliveCount() === 0) {
+      waveCooldown += dt;
+      if (waveCooldown > 2) {
+        waveCooldown = 0;
+        enemySys.spawnWave(['dron', 'dron', 'sprinter', 'tanque'], player, game.sector);
+        killPush('¡OLEADA ENTRANTE!', '#9ff2ff');
+      }
+    }
+
+    // muerte simple (M8: vidas y guardado)
+    if (player.dead) {
+      deathT += dt;
+      if (deathT > 1.8) {
+        deathT = 0;
+        player.respawn();
+        killPush('MORIS-9: te reparé. No me lo agradezcas.', '#5dff6e');
+      }
+    }
+
     camera.position.set(player.pos.x, player.y + PLAYER.eye + player.bobOffset, player.pos.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
   } else {
@@ -110,6 +167,8 @@ function frame(now) {
 
   const S = SECTORS[game.sector];
   const slot = weapons.slot;
+  for (const k of killfeed) k.t -= dt;
+  killfeed = killfeed.filter((k) => k.t > 0);
   hud.draw({
     dt,
     visible: game.state === 'play',
@@ -126,6 +185,8 @@ function frame(now) {
     mag: slot.mag,
     reserve: slot.reserve,
     ammoLow: slot.mag === 0 || (slot.mag >= 0 && slot.reserve === 0),
+    killfeed,
+    message: player.dead ? 'SISTEMA: REPARANDO OPERADOR...' : null,
   });
   if (game.state === 'play') {
     weapons.draw(hud.ctx, game.t, { moving: player.bobAmp > 0, bobPhase: player.bobPhase });
