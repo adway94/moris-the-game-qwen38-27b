@@ -7,6 +7,7 @@ import { Input } from './input.js';
 import { Player } from './player.js';
 import { Arena } from './arena.js';
 import { Hud } from './hud.js';
+import { Weapons } from './weapons.js';
 
 const gl = document.getElementById('gl');
 const hudCanvas = document.getElementById('hud');
@@ -31,12 +32,14 @@ const game = {
   score: 0,
   lives: 3,
   time: 0,
+  t: 0, // tiempo de juego continuo (para animaciones)
 };
 
 let arena = new Arena(scene, 0);
 const player = new Player();
 player.respawn();
 const hud = new Hud(hudCanvas);
+const weapons = new Weapons();
 
 // --- overlay DOM (título/pausa; se pule en M10) ---
 function showOverlay(title, lines) {
@@ -70,6 +73,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  game.t += dt;
 
   if (input.justPressed.has('KeyT')) retro.toggleRetro();
 
@@ -77,6 +81,7 @@ function frame(now) {
     const { dx, dy } = input.consumeMouse();
     player.look(dx, dy);
     player.update(dt, input, arena);
+    weapons.update(dt, input);
     camera.position.set(player.pos.x, player.y + PLAYER.eye + player.bobOffset, player.pos.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
   } else {
@@ -88,6 +93,7 @@ function frame(now) {
   }
 
   const S = SECTORS[game.sector];
+  const slot = weapons.slot;
   hud.draw({
     dt,
     visible: game.state === 'play',
@@ -99,8 +105,15 @@ function frame(now) {
     totalSectors: SECTORS.length,
     hurt: player.hurtFlash,
     lowHp: player.health < 30 && !player.dead,
-    recoil: 0,
+    recoil: weapons.recoil,
+    weaponName: weapons.def.name,
+    mag: slot.mag,
+    reserve: slot.reserve,
+    ammoLow: slot.mag === 0 || (slot.mag >= 0 && slot.reserve === 0),
   });
+  if (game.state === 'play') {
+    weapons.draw(hud.ctx, game.t, { moving: player.bobAmp > 0, bobPhase: player.bobPhase });
+  }
 
   retro.render();
   input.endFrame();

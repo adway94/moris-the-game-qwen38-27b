@@ -20,6 +20,7 @@ export class Hud {
     this._crosshair(s);
     this._top(s);
     this._health(s);
+    this._weapon(s);
   }
 
   _crosshair(s) {
@@ -54,6 +55,23 @@ export class Hud {
     g.fillText(`${s.sectorIdx + 1}/${s.totalSectors}`, W - 12, 9);
     g.fillStyle = '#ffffff';
     g.fillText(s.sectorName, W - 34, 9);
+    g.textAlign = 'left';
+  }
+
+  _weapon(s) {
+    if (!s.weaponName) return;
+    const g = this.ctx;
+    g.font = '8px monospace';
+    g.textBaseline = 'top';
+    g.textAlign = 'right';
+    const x = W - 92;
+    const y = H - 18;
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(x - 66, y - 3, 70, 16);
+    g.fillStyle = '#9ff2ff';
+    g.fillText(s.weaponName, x, y);
+    g.fillStyle = s.ammoLow ? '#ff3e4e' : '#ffffff';
+    g.fillText(s.mag >= 0 ? `${s.mag}/${s.reserve}` : '---', x, y + 8);
     g.textAlign = 'left';
   }
 
