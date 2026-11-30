@@ -17,3 +17,57 @@ export const ARENA = {
   half: 14,          // la arena mide 28x28
   wallH: 4,
 };
+
+// Los 5 sectores: paleta, obstáculos [x, z, w, d, h] y oleadas (se llenan en M7/M9).
+// h >= 1.4 bloquea; h < 1.4 es una caja que se puede saltar.
+export const SECTORS = [
+  {
+    name: 'CRIOPODS',
+    sub: 'Almacenamiento criogénico',
+    bg: 0x04101a, fog: 0x05202e, neon: 0x35e8ff, accent: 0x9ff2ff, floorBase: 0x0a1620,
+    obstacles: [
+      [7, 6, 1.8, 1.8, 4], [-8, 5, 1.8, 1.8, 4], [6, -8, 1.8, 1.8, 4], [-6, -7, 1.8, 1.8, 4],
+      [0, 10.5, 3, 1, 1.1],
+    ],
+    waves: [],
+  },
+  {
+    name: 'INVERNADERO',
+    sub: 'Biomas experimentales',
+    bg: 0x05140a, fog: 0x0a2a12, neon: 0x5dff6e, accent: 0xd8ff5e, floorBase: 0x0a1a0e,
+    obstacles: [
+      [0, 0, 3.4, 3.4, 1.1],
+      [9, 9, 1.2, 1.2, 1.2], [-9, 9, 1.2, 1.2, 1.2], [9, -9, 1.2, 1.2, 1.2], [-9, -9, 1.2, 1.2, 1.2],
+    ],
+    waves: [],
+  },
+  {
+    name: 'REACTOR',
+    sub: 'Sala de fusión',
+    bg: 0x140a04, fog: 0x2a1406, neon: 0xff8c2e, accent: 0xffd23e, floorBase: 0x160d06,
+    obstacles: [
+      [0, 0, 3, 3, 1.5],
+      [10, 0, 1.2, 1.2, 1.2], [-10, 0, 1.2, 1.2, 1.2], [0, 10, 1.2, 1.2, 1.2], [0, -10, 1.2, 1.2, 1.2],
+    ],
+    waves: [],
+  },
+  {
+    name: 'CRIPTA',
+    sub: 'Necrópolis orbital',
+    bg: 0x100414, fog: 0x200826, neon: 0xd84dff, accent: 0x8e5dff, floorBase: 0x120618,
+    obstacles: [
+      [6, 6, 1.4, 1.4, 3], [-6, 6, 1.4, 1.4, 3], [6, -6, 1.4, 1.4, 3], [-6, -6, 1.4, 1.4, 3],
+      [0, 11, 2, 1, 1.4], [0, -11, 2, 1, 1.4],
+    ],
+    waves: [],
+  },
+  {
+    name: 'NÚCLEO',
+    sub: 'Núcleo de MORIS-9',
+    bg: 0x140406, fog: 0x26060a, neon: 0xff3e4e, accent: 0xffffff, floorBase: 0x160609,
+    obstacles: [
+      [9, 9, 1.2, 1.2, 1], [-9, 9, 1.2, 1.2, 1], [9, -9, 1.2, 1.2, 1], [-9, -9, 1.2, 1.2, 1],
+    ],
+    waves: [],
+  },
+];

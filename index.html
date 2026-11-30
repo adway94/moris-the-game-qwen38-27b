@@ -13,6 +13,21 @@
     image-rendering: pixelated;
   }
   #hud { pointer-events: none; }
+  #overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(2, 6, 10, 0.82);
+    color: #9ff2ff; font-family: monospace; text-align: center; cursor: pointer;
+    text-shadow: 0 0 8px rgba(53, 232, 255, 0.6);
+  }
+  #overlay .ov-title {
+    font-size: 34px; letter-spacing: 10px; margin-bottom: 14px; color: #ffffff;
+    text-shadow: 0 0 12px #35e8ff, 0 0 40px #35e8ff;
+  }
+  #overlay .ov-line { font-size: 12px; letter-spacing: 3px; margin: 3px 0; opacity: 0.85; }
+  #overlay .ov-hint { margin-top: 26px; font-size: 11px; letter-spacing: 2px; animation: blink 1.2s steps(2) infinite; }
+  #overlay[hidden] { display: none; }
+  @keyframes blink { 50% { opacity: 0.25; } }
 </style>
 <script type="importmap">
 {
@@ -26,6 +41,7 @@
 <body>
 <canvas id="gl" width="480" height="270"></canvas>
 <canvas id="hud" width="480" height="270"></canvas>
+<div id="overlay" hidden></div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
