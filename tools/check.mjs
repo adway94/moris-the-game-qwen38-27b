@@ -4,7 +4,7 @@
 //  2) grafo de imports: que cada import relativo resuelva a un archivo existente
 //  3) servidor: python3 -m http.server + curl 200 a index.html y a todos los módulos
 import { execSync, spawn } from 'node:child_process';
-import { readdirSync, readFileSync, existsSync, copyFileSync, rmSync, mkdirSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, copyFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -18,7 +18,7 @@ const fail = (msg) => { failures++; console.error('  FAIL:', msg); };
 const ok = (msg) => console.log('  ok:', msg);
 
 // ---- 1) sintaxis ----
-console.log('[1/3] sintaxis ESM');
+console.log('[1/4] sintaxis ESM');
 const files = readdirSync(SRC).filter((f) => f.endsWith('.js'));
 for (const f of files) {
   const m = path.join(tmp, f.replace(/\.js$/, '.mjs'));
@@ -32,16 +32,24 @@ for (const f of files) {
 }
 
 // ---- 2) grafo de imports ----
-console.log('[2/3] grafo de imports');
+console.log('[2/4] grafo de imports');
 const importRe = /(?:import|export)\s*(?:[\s\S]*?from\s*)?['"]([^'"]+)['"]/g;
-const bareOk = new Set(['three', 'three/addons/']);
 for (const f of files) {
   const text = readFileSync(path.join(SRC, f), 'utf8');
   let m;
   importRe.lastIndex = 0;
   while ((m = importRe.exec(text)) !== null) {
     const spec = m[1];
-    if (bareOk.has(spec) || spec.startsWith('three')) continue;
+    // import map: 'three' y 'three/addons/' resuelven a vendor/
+    if (spec === 'three') {
+      if (!existsSync(path.join(ROOT, 'vendor/three.module.min.js'))) fail(`${f}: falta vendor/three.module.min.js`);
+      continue;
+    }
+    if (spec.startsWith('three/addons/')) {
+      const target = path.join(ROOT, 'vendor/examples/jsm/', spec.slice('three/addons/'.length));
+      if (!existsSync(target)) fail(`${f}: import no resuelve vía import map: ${spec}`);
+      continue;
+    }
     if (spec.startsWith('./') || spec.startsWith('../')) {
       const target = path.resolve(path.join(SRC, spec));
       if (!existsSync(target)) fail(`${f}: import no resuelve: ${spec}`);
@@ -60,7 +68,7 @@ for (const ref of ['src/main.js', 'vendor/three.module.min.js']) {
 ok('index.html');
 
 // ---- 3) servidor + curl ----
-console.log('[3/3] python3 -m http.server + curl');
+console.log('[3/4] python3 -m http.server + curl');
 const port = 8123 + Math.floor(Math.random() * 500);
 const py = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
   cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
@@ -72,20 +80,61 @@ await new Promise((r) => setTimeout(r, 700));
 
 const targets = ['index.html', ...files.map((f) => `src/${f}`)];
 let httpOk = true;
-try {
-  const out = execSync(
-    `curl -s -o /dev/null -w '%{http_code} %{url_effective}\\n' ` + targets.map((t) => `"http://127.0.0.1:${port}/${t}"`).join(' '),
-    { encoding: 'utf8' },
-  );
-  for (const line of out.trim().split('\n')) {
-    const [code] = line.split(' ');
-    if (code !== '200') { fail(`HTTP ${code}: ${line}`); httpOk = false; }
+for (const t of targets) {
+  const url = `http://127.0.0.1:${port}/${t}`;
+  try {
+    const code = execSync(`curl -s -o /dev/null -w '%{http_code}' "${url}"`, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    if (code !== '200') { fail(`HTTP ${code}: ${url}`); httpOk = false; }
+  } catch (e) {
+    fail(`curl falló: ${url}: ${e.message}`);
+    httpOk = false;
   }
-  if (httpOk) ok(`${targets.length} archivos devuelven 200`);
-} catch (e) {
-  fail(`curl falló: ${e.message}\n${serverOut}`);
 }
+if (httpOk) ok(`${targets.length} archivos devuelven 200`);
 py.kill('SIGKILL');
+
+// ---- 4) smoke runtime: three + addons importan de verdad en Node ----
+console.log('[4/4] smoke runtime (imports reales en Node)');
+const smoke = '/tmp/moris-smoke';
+rmSync(smoke, { recursive: true, force: true });
+mkdirSync(path.join(smoke, 'node_modules/three'), { recursive: true });
+execSync(`cp -r "${ROOT}/vendor" "${smoke}/vendor"`);
+execSync(`cp "${ROOT}/vendor/three.module.min.js" "${smoke}/node_modules/three/three.module.min.js"`);
+writeFileSync(
+  path.join(smoke, 'node_modules/three/package.json'),
+  JSON.stringify({ name: 'three', version: '0.160.0', type: 'module', main: 'three.module.min.js' }),
+);
+const pureMods = files.filter((f) => ['config.js', 'save.js', 'story.js'].includes(f));
+if (pureMods.length) execSync(`mkdir -p "${smoke}/src" && cp "${SRC}"/${pureMods.map((f) => f).join(' ')} "${smoke}/src/"`);
+writeFileSync(
+  path.join(smoke, 'shim.mjs'),
+  `globalThis.localStorage = { _d: {}, getItem(k){ return this._d[k] ?? null; }, setItem(k, v){ this._d[k] = String(v); }, removeItem(k){ delete this._d[k]; } };\nexport {};\n`,
+);
+writeFileSync(
+  path.join(smoke, 'smoke.mjs'),
+  `import './shim.mjs';
+import * as THREE from 'three';
+if (!THREE.WebGLRenderer || !THREE.REVISION) throw new Error('three incompleto');
+const mods = [
+  './vendor/examples/jsm/postprocessing/EffectComposer.js',
+  './vendor/examples/jsm/postprocessing/RenderPass.js',
+  './vendor/examples/jsm/postprocessing/UnrealBloomPass.js',
+  './vendor/examples/jsm/postprocessing/OutputPass.js',
+  ${pureMods.map((f) => `'./src/${f}'`).join(',\n  ')},
+];
+for (const m of mods) {
+  const mod = await import(m);
+  if (!Object.keys(mod).length) throw new Error('sin exports: ' + m);
+}
+console.log('three r' + THREE.REVISION + ' + addons + modulos puros ok');
+`,
+);
+try {
+  const out = execSync(`node smoke.mjs`, { cwd: smoke, encoding: 'utf8' });
+  ok(out.trim());
+} catch (e) {
+  fail(`smoke runtime: ${e.stderr ? e.stderr.toString().trim().split('\n').slice(0, 6).join(' | ') : e.message}`);
+}
 
 if (failures) {
   console.error(`\n❌ ${failures} fallos`);

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MORIS // ARENA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+  #gl, #hud {
+    position: fixed; inset: 0;
+    width: 100vw; height: 100vh;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+  #hud { pointer-events: none; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/": "./vendor/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="gl" width="480" height="270"></canvas>
+<canvas id="hud" width="480" height="270"></canvas>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
