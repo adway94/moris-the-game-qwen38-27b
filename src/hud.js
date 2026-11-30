@@ -106,6 +106,12 @@ export class Hud {
     g.fillText(s.weaponName, x, y);
     g.fillStyle = s.ammoLow ? '#ff3e4e' : '#ffffff';
     g.fillText(s.mag >= 0 ? `${s.mag}/${s.reserve}` : '---', x, y + 8);
+    if (s.reloading > 0) {
+      g.fillStyle = '#2a2410';
+      g.fillRect(x - 62, y + 16, 62, 3);
+      g.fillStyle = '#ffd23e';
+      g.fillRect(x - 62, y + 16, Math.round(62 * Math.min(1, s.reloading)), 3);
+    }
     g.textAlign = 'left';
   }
 

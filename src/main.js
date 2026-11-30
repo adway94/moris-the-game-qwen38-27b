@@ -115,7 +115,7 @@ function frame(now) {
     if (wasGround && !player.onGround) sfx.jump();
     else if (!wasGround && player.onGround) sfx.land();
     weapons.update(dt, input);
-    weapons.tryFire(input, player, enemies, arena);
+    weapons.tryFire(dt, input, player, enemies, arena);
     weapons.updateFx(dt);
 
     // enemigos
@@ -185,6 +185,7 @@ function frame(now) {
     mag: slot.mag,
     reserve: slot.reserve,
     ammoLow: slot.mag === 0 || (slot.mag >= 0 && slot.reserve === 0),
+    reloading: weapons.reloading > 0 ? 1 - weapons.reloading / weapons.def.reload : 0,
     killfeed,
     message: player.dead ? 'SISTEMA: REPARANDO OPERADOR...' : null,
   });

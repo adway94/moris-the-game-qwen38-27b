@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { W, H, ARENA, PLAYER } from './config.js';
 import { WEAPON_ART, makeGlowTexture } from './pixelart.js';
-import { sfx } from './audio.js';
+import { sfx, flameOn, flameOff, chargeStart, chargeStop } from './audio.js';
 
 export const WEAPONS = [
   { id: 'punos',      name: 'PUÑOS',         type: 'melee',      dmg: 25,  rate: 0.4,  mag: -1,  reserve: -1,  reload: 0,   spread: 0 },
@@ -25,6 +25,14 @@ const TRACER_COLOR = {
   moris12: 0xffd23e,
   amet: 0xffd23e,
   kira: 0xd8ff5e,
+};
+
+// color y tamaño de proyectil por arma
+const PROJECTILE_STYLE = {
+  mate:       { color: 0xd8a23e, size: 0.22 },
+  chango:     { color: 0xff3e4e, size: 0.26 },
+  compilador: { color: 0xff3ec8, size: 0.42 },
+  asador:     { color: 0xff6a2e, size: 0.2  },
 };
 
 const KEY_TO_IDX = {
@@ -105,6 +113,9 @@ export class Weapons {
     this.flash = 0;
     this.tracers = [];
     this.sparks = [];
+    this.projectiles = [];
+    this.esys = null; // EnemySystem, se setea en tryFire
+    this._railHeld = false;
     this.glowTex = null; // lazy
   }
 
@@ -124,7 +135,10 @@ export class Weapons {
     this.current = i;
     this.reloading = 0;
     this.charge = 0;
+    this._railHeld = false;
     this.cool = 0.12;
+    flameOff();
+    chargeStop();
     return true;
   }
 
@@ -168,6 +182,7 @@ export class Weapons {
     this.flash = Math.max(0, this.flash - dt * 14);
     this.cool = Math.max(0, this.cool - dt);
     if (this.def.type !== 'rail') this.charge = 0;
+    if (this.def.type !== 'flame') flameOff();
   }
 
   grabAmmo() {
@@ -180,15 +195,151 @@ export class Weapons {
   }
 
   // ------------------------------------------------------------- disparo
-  tryFire(input, player, enemies, arena) {
+  tryFire(dt, input, player, enemies, arena) {
+    this.esys = enemies;
     const def = this.def;
-    if (def.type === 'melee') return this._fireMelee(player, enemies);
-    if (def.type === 'hitscan') return this._fireHitscan(input, player, enemies, arena);
-    return false; // flame / projectile / rail / bfg: M6
+    switch (def.type) {
+      case 'melee':
+        return this._fireMelee(player, enemies);
+      case 'hitscan':
+        return this._fireHitscan(input, player, enemies, arena);
+      case 'flame':
+        return this._fireFlame(dt, input, player);
+      case 'projectile':
+      case 'bfg':
+        return this._fireProjectile(input, player, arena, def);
+      case 'rail':
+        return this._fireRail(dt, input, player, enemies, arena);
+      default:
+        return false;
+    }
   }
 
   _enemyList(enemies) {
     return enemies && enemies.enemies ? enemies.enemies : enemies || [];
+  }
+
+  _spawnProjectile(kind, pos, vel, def) {
+    const style = PROJECTILE_STYLE[kind] || { color: 0xffffff, size: 0.2 };
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(style.size, 8, 6),
+      new THREE.MeshBasicMaterial({
+        color: style.color,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mesh.position.set(pos.x, pos.y, pos.z);
+    this.fxGroup.add(mesh);
+    this.projectiles.push({
+      kind,
+      pos: { ...pos },
+      vel: { ...vel },
+      dmg: def.dmg,
+      life: kind === 'asador' ? 0.45 : 4,
+      bounces: def.bounces || 0,
+      explode: def.explode || 0,
+      gravity: kind === 'asador' ? 0 : -16,
+      hit: new Set(),
+      mesh,
+    });
+  }
+
+  _fireFlame(dt, input, player) {
+    const def = this.def;
+    const slot = this.slot;
+    const canFire = input.mouseDown && this.cool <= 0 && this.reloading <= 0 && slot.mag > 0;
+    if (!canFire) {
+      flameOff();
+      if (input.mouseDown && slot.mag <= 0 && input.justClicked) {
+        sfx.empty();
+        this.startReload();
+      }
+      return false;
+    }
+    this.cool = def.rate;
+    slot.mag--;
+    this.flash = 1;
+    this.recoil = Math.min(1, this.recoil + 0.06);
+    flameOn();
+    const dir = this._spreadDir(player);
+    const o = this._origin(player);
+    this._spawnProjectile('asador', { x: o.x + dir.x * 0.7, y: o.y + dir.y * 0.7 - 0.1, z: o.z + dir.z * 0.7 }, { x: dir.x * 24, y: dir.y * 24, z: dir.z * 24 }, def);
+    if (slot.mag <= 0) this.startReload();
+    return true;
+  }
+
+  _fireProjectile(input, player, arena, def) {
+    if (!input.justClicked) return false;
+    const slot = this.slot;
+    if (this.cool > 0 || this.reloading > 0) return false;
+    if (slot.mag <= 0) {
+      sfx.empty();
+      this.startReload();
+      return false;
+    }
+    slot.mag--;
+    this.cool = def.rate;
+    this.recoil = Math.min(1, this.recoil + 0.7);
+    this.flash = 1;
+    sfx.shot(def.id);
+    const dir = camDir(player.yaw, player.pitch);
+    const o = this._origin(player);
+    this._spawnProjectile(def.id, { x: o.x + dir.x * 0.7, y: o.y + dir.y * 0.7 - 0.12, z: o.z + dir.z * 0.7 }, { x: dir.x * def.speed, y: dir.y * def.speed, z: dir.z * def.speed }, def);
+    if (slot.mag <= 0) this.startReload();
+    return true;
+  }
+
+  _fireRail(dt, input, player, enemies, arena) {
+    const def = this.def;
+    const slot = this.slot;
+    if (input.mouseDown) {
+      if (slot.mag <= 0) {
+        if (input.justClicked) {
+          sfx.empty();
+          this.startReload();
+        }
+        return false;
+      }
+      if (this.reloading <= 0) {
+        this.charge = Math.min(1, this.charge + dt / def.chargeTime);
+        if (!this._railHeld) {
+          this._railHeld = true;
+          chargeStart(def.chargeTime);
+        }
+      }
+      return false;
+    }
+    if (this._railHeld) {
+      this._railHeld = false;
+      chargeStop();
+      const c = this.charge;
+      this.charge = 0;
+      if (c > 0.05 && slot.mag > 0 && this.reloading <= 0) {
+        slot.mag--;
+        const dmg = Math.round(def.dmgMin + (def.dmgMax - def.dmgMin) * c);
+        const dir = camDir(player.yaw, player.pitch);
+        const origin = this._origin(player);
+        const wallT = raycastArena(origin, dir, arena);
+        const hits = raycastEnemies(origin, dir, this._enemyList(enemies));
+        for (const h of hits) {
+          if (h.t < wallT) {
+            h.enemy.damage(dmg);
+            this._spark(h.point, 0x9ff2ff, 0.7);
+          }
+        }
+        if (wallT < 60) this._spark({ x: origin.x + dir.x * wallT, y: origin.y + dir.y * wallT, z: origin.z + dir.z * wallT }, 0xffffff, 0.9);
+        this._tracerThick(origin, { x: origin.x + dir.x * Math.min(wallT, 60), y: origin.y + dir.y * Math.min(wallT, 60), z: origin.z + dir.z * Math.min(wallT, 60) }, 0x9ff2ff, 0.14);
+        this.recoil = 1;
+        this.flash = 1;
+        sfx.shot('riell');
+        if (slot.mag <= 0) this.startReload();
+        return true;
+      }
+    }
+    return false;
   }
 
   _origin(player) {
@@ -315,7 +466,109 @@ export class Weapons {
     this.sparks.push({ s, life: 0.16, t: 0, base });
   }
 
+  _tracerThick(from, to, color, life) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dz = to.z - from.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.05) return;
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.16, len),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }),
+    );
+    m.position.set(from.x + dx / 2, from.y + dy / 2, from.z + dz / 2);
+    m.lookAt(new THREE.Vector3(to.x, to.y, to.z));
+    this.fxGroup.add(m);
+    this.tracers.push({ m, life, t: 0, thick: true });
+  }
+
+  _explode(pos, radius, dmg, color) {
+    sfx.explode();
+    this._spark(pos, color, 2.4);
+    this._spark(pos, 0xffffff, 1.3);
+    for (const e of this._enemyList(this.esys)) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
+      if (d < radius + e.size) {
+        const k = 1 - 0.5 * (d / (radius + e.size));
+        e.damage(dmg * k);
+      }
+    }
+  }
+
+  _despawnProjectile(p, i) {
+    this.fxGroup.remove(p.mesh);
+    p.mesh.geometry.dispose();
+    p.mesh.material.dispose();
+    this.projectiles.splice(i, 1);
+  }
+
   updateFx(dt) {
+    // proyectiles del jugador
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      if (p.gravity) p.vel.y += p.gravity * dt;
+      p.pos.x += p.vel.x * dt;
+      p.pos.y += p.vel.y * dt;
+      p.pos.z += p.vel.z * dt;
+      p.mesh.position.set(p.pos.x, p.pos.y, p.pos.z);
+      let dead = p.life <= 0;
+      let explodeAt = null;
+      // colisión con enemigos
+      if (!dead && this.esys) {
+        for (const e of this._enemyList(this.esys)) {
+          if (e.dead) continue;
+          const cy = e.y + e.T.h * 0.5;
+          const d = Math.hypot(e.pos.x - p.pos.x, cy - p.pos.y, e.pos.z - p.pos.z);
+          if (d < e.size + 0.25) {
+            if (p.kind === 'asador') {
+              if (!p.hit.has(e)) {
+                p.hit.add(e);
+                e.damage(p.dmg);
+              }
+            } else if (p.explode) {
+              explodeAt = { ...p.pos };
+              dead = true;
+            } else {
+              e.damage(p.dmg);
+              dead = true;
+            }
+            break;
+          }
+        }
+      }
+      // colisión con arena
+      if (!dead) {
+        const hitWall = Math.abs(p.pos.x) > ARENA.half - 0.3 || Math.abs(p.pos.z) > ARENA.half - 0.3 || p.pos.y > ARENA.wallH - 0.2;
+        const hitFloor = p.pos.y < 0.12;
+        if (p.bounces > 0 && (hitWall || hitFloor)) {
+          // rebote (MATE)
+          if (hitWall) {
+            if (Math.abs(p.pos.x) > ARENA.half - 0.3) p.vel.x *= -0.65;
+            else p.vel.z *= -0.65;
+            p.pos.x = Math.max(-ARENA.half + 0.4, Math.min(ARENA.half - 0.4, p.pos.x));
+            p.pos.z = Math.max(-ARENA.half + 0.4, Math.min(ARENA.half - 0.4, p.pos.z));
+          } else {
+            p.pos.y = 0.12;
+            p.vel.y = Math.abs(p.vel.y) * 0.55;
+            p.vel.x *= 0.8;
+            p.vel.z *= 0.8;
+          }
+          p.bounces--;
+          p.dmg *= 0.75;
+          sfx.enemyHit();
+          if (p.bounces < 0 || Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 1.5) dead = true;
+        } else if (hitWall || hitFloor) {
+          if (p.explode) explodeAt = { ...p.pos };
+          dead = true;
+        }
+      }
+      if (dead) {
+        if (explodeAt) this._explode(explodeAt, p.explode, p.dmg, PROJECTILE_STYLE[p.kind].color);
+        this._despawnProjectile(p, i);
+      }
+    }
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.t += dt;
@@ -345,6 +598,12 @@ export class Weapons {
   }
 
   clearFx() {
+    for (const p of this.projectiles) {
+      this.fxGroup.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+    }
+    this.projectiles = [];
     for (const tr of this.tracers) {
       this.fxGroup.remove(tr.m);
       tr.m.geometry.dispose();
