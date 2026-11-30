@@ -172,10 +172,18 @@ export class BossSystem {
       flash: 0, contactT: 0,
       chargeDir: null, chargeT: 0, chargeCd: 3,
       _burst: false, _bx: 0, _bz: 0,
+      lava: null, lavaT: 0,
+      orbs: [], orbT: 0,
+      ghost: null, ghostT: 0, ghostTarget: null,
+      laserT: 0, summonT: 0, lungeCd: 0, burstT: 0,
     };
     b.damage = (d) => this.damageBoss(d);
     if (type === 'criopylot') b.y = 1.9;
     if (type === 'moris9') b.y = 2.4;
+    // tiempos iniciales de ataque
+    if (type === 'fundidor') { b.lavaT = 4; b.burstT = 2.5; }
+    if (type === 'confesor') { b.burstT = 2.5; b.orbT = 6; }
+    if (type === 'moris9') { b.burstT = 3; b.laserT = 6; b.orbT = 5; b.summonT = 10; }
     this.sectorIdx = sectorIdx;
     this.group.add(sprite);
     this.boss = b;
@@ -243,6 +251,7 @@ export class BossSystem {
   // ------------------------------------------------------------- lógica por jefe
   _updateBoss(b, dt, player, cb) {
     const P2 = b.hp < b.maxHp * 0.5;
+    const P3 = b.hp < b.maxHp * 0.33;
     switch (b.type) {
       case 'criopylot':
         this._criopylot(b, dt, player, P2);
@@ -251,13 +260,13 @@ export class BossSystem {
         this._padre(b, dt, player, P2);
         break;
       case 'fundidor':
-        this._placeholder(b, dt, player, P2, 3.2, 0xff8c2e, 16, 6.5);
+        this._fundidor(b, dt, player, cb, P2);
         break;
       case 'confesor':
-        this._placeholder(b, dt, player, P2, 3.6, 0xd84dff, 18, 5.5);
+        this._confesor(b, dt, player, cb, P2);
         break;
       case 'moris9':
-        this._placeholder(b, dt, player, P2, 3.0, 0xff3e4e, 20, 5.0);
+        this._moris9(b, dt, player, cb, P2, P3);
         break;
       default:
         break;
@@ -373,31 +382,286 @@ export class BossSystem {
     }
   }
 
-  // Esqueleto para M9: persigue y dispara ráfaga radial telegrafada.
-  _placeholder(b, dt, player, P2, speed, color, count, atkEvery) {
-    b.cy = (b.y || 0) + b.def.h / 2 + Math.sin(b.t * 1.2) * 0.3;
+  // M9: FUNDIDOR (REACTOR) — marea de lava que cierra + ráfagas dirigidas.
+  _fundidor(b, dt, player, cb, P2) {
+    b.cy = b.def.h / 2 + Math.sin(b.t * 1.6) * 0.15;
     const dx = player.pos.x - b.pos.x;
     const dz = player.pos.z - b.pos.z;
     const dist = Math.hypot(dx, dz) || 0.001;
-    if (dist > 5) {
+    const speed = P2 ? 3.4 : 2.7;
+    if (dist > 4) {
       b.pos.x += (dx / dist) * speed * dt;
       b.pos.z += (dz / dist) * speed * dt;
     }
-    b.atkT -= dt;
-    if (b.atkT <= 0) {
-      b.atkT = atkEvery;
-      b._bx = player.pos.x;
-      b._bz = player.pos.z;
-      this._telegraphRing(b._bx, b._bz, 2.2, 1.0, '#ff3e4e');
-      setTimeout(() => {
-        if (!this.boss || this.boss.dying) return;
-        const n = P2 ? count + 6 : count;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          this._bossProjectile({ x: b._bx, y: 1.3, z: b._bz }, { x: Math.cos(a) * 9, y: 0, z: Math.sin(a) * 9 }, 20, color, 1.6, 0.22);
-        }
-      }, 1000);
+    b.lavaT -= dt;
+    if (b.lavaT <= 0 && !b.lava) {
+      b.lavaT = P2 ? 5.5 : 7;
+      this._startLava(b, P2);
     }
+    b.burstT -= dt;
+    if (b.burstT <= 0) {
+      b.burstT = P2 ? 3.2 : 4.2;
+      const volleys = P2 ? 3 : 2;
+      for (let v = 0; v < volleys; v++) {
+        const base = Math.atan2(dz, dx) + (Math.random() - 0.5) * 0.2;
+        for (let i = -2; i <= 2; i++) {
+          const a = base + i * 0.14 * (v + 1);
+          this._bossProjectile(
+            { x: b.pos.x, y: b.cy, z: b.pos.z },
+            { x: Math.cos(a) * 10, y: 0, z: Math.sin(a) * 10 },
+            16, 0xff8c2e, 2.2, 0.24,
+          );
+        }
+      }
+      sfx.shot('chango');
+    }
+    // marea de lava
+    const L = b.lava;
+    if (L) {
+      L.t += dt;
+      if (L.t < L.tele) {
+        const r = ARENA.half * 1.45;
+        L.mesh.scale.setScalar(r);
+        L.mesh.material.opacity = 0.25 + 0.25 * Math.abs(Math.sin(this.t * 10));
+      } else {
+        const k = Math.min(1, (L.t - L.tele) / L.dur);
+        const rInner = ARENA.half - (ARENA.half - 4.5) * k;
+        L.mesh.scale.setScalar(rInner);
+        L.mesh.material.opacity = 0.5 + 0.2 * Math.sin(this.t * 14);
+        L.tick -= dt;
+        const d = Math.hypot(player.pos.x, player.pos.z);
+        if (d > rInner && player.y < 1.5 && L.tick <= 0) {
+          L.tick = 0.5;
+          if (cb.onPlayerHit) cb.onPlayerHit(12);
+        }
+        if (k >= 1) {
+          this.group.remove(L.mesh);
+          L.mesh.geometry.dispose();
+          L.mesh.material.dispose();
+          b.lava = null;
+        }
+      }
+    }
+  }
+
+  _startLava(b, P2) {
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(1, 30, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0xff6a2e, transparent: true, opacity: 0.3,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, 0.06, 0);
+    this.group.add(mesh);
+    b.lava = { t: 0, dur: P2 ? 2.2 : 2.8, tele: 1.2, tick: 0, mesh };
+  }
+
+  // M9: CONFESOR (CRIPTA) — teletransportes telegrafados + orbes homing.
+  _confesor(b, dt, player, cb, P2) {
+    b.cy = b.def.h / 2;
+    const dx = player.pos.x - b.pos.x;
+    const dz = player.pos.z - b.pos.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+
+    if (b.ghostT > 0) {
+      // teletransportándose: no se mueve, parpadea el fantasma
+      b.ghostT -= dt;
+      b.ghost.material.opacity = 0.2 + 0.2 * Math.abs(Math.sin(this.t * 16));
+      if (b.ghostT <= 0) {
+        b.pos.x = b.ghostTarget.x;
+        b.pos.z = b.ghostTarget.z;
+        b.ghost.material.opacity = 0;
+        sfx.type();
+        b.lungeCd = 0.4;
+        if (Math.hypot(player.pos.x - b.pos.x, player.pos.z - b.pos.z) < 2.8 && b.lungeCd <= 0) {
+          if (cb.onPlayerHit) cb.onPlayerHit(28);
+          b.lungeCd = 0.9;
+        }
+      }
+      return;
+    }
+    b.lungeCd = Math.max(0, b.lungeCd - dt);
+
+    if (dist > 3.5) {
+      const speed = P2 ? 4.2 : 3.4;
+      b.pos.x += (dx / dist) * speed * dt;
+      b.pos.z += (dz / dist) * speed * dt;
+    }
+
+    b.burstT -= dt;
+    if (b.burstT <= 0) {
+      b.burstT = P2 ? 3 : 3.8;
+      // teletransporte a un punto cerca del jugador
+      const a = Math.random() * Math.PI * 2;
+      const r = 2 + Math.random() * 2;
+      const tx = clamp(player.pos.x + Math.cos(a) * r, -ARENA.half + 1.5, ARENA.half - 1.5);
+      const tz = clamp(player.pos.z + Math.sin(a) * r, -ARENA.half + 1.5, ARENA.half - 1.5);
+      this._startTeleport(b, tx, tz);
+    }
+
+    b.orbT -= dt;
+    if (b.orbT <= 0) {
+      b.orbT = P2 ? 4.5 : 6;
+      const n = P2 ? 6 : 4;
+      for (let i = 0; i < n; i++) this._spawnOrb(b, P2 ? 5.2 : 4.4, 20, 0xd84dff);
+      sfx.bossRoar();
+    }
+    this._updateOrbs(b, dt, player, cb);
+  }
+
+  _startTeleport(b, tx, tz) {
+    if (!b.ghost) {
+      b.ghost = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: b.sprite.material.map, transparent: true, opacity: 0, color: 0xd84dff }),
+      );
+      this.group.add(b.ghost);
+    }
+    b.ghost.position.set(tx, b.cy, tz);
+    b.ghost.scale.copy(b.sprite.scale);
+    b.ghostTarget = { x: tx, z: tz };
+    b.ghostT = 0.8;
+    sfx.ui();
+  }
+
+  _spawnOrb(b, speed, dmg, color) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 8, 6),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    mesh.position.set(b.pos.x, b.cy, b.pos.z);
+    this.group.add(mesh);
+    b.orbs.push({
+      pos: { x: b.pos.x, y: b.cy, z: b.pos.z },
+      vx: 0, vz: 0,
+      speed, dmg, life: 7, mesh, turn: 2.4, t: 0.9,
+    });
+  }
+
+  _updateOrbs(b, dt, player, cb) {
+    for (let i = b.orbs.length - 1; i >= 0; i--) {
+      const o = b.orbs[i];
+      o.life -= dt;
+      o.t -= dt;
+      if (o.t > 0) {
+        // carga: pulso antes de salir
+        o.mesh.material.opacity = 0.3 + 0.5 * Math.abs(Math.sin(this.t * 12 + i));
+        continue;
+      }
+      const tx = player.pos.x - o.pos.x;
+      const tz = player.pos.z - o.pos.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      const dvx = tx / tl;
+      const dvz = tz / tl;
+      // giro limitado hacia el jugador (interpolación con tasa acotada)
+      const cl = Math.hypot(o.vx, o.vz) || 1;
+      let cvx = o.vx / cl;
+      let cvz = o.vz / cl;
+      const k = Math.min(1, o.turn * dt);
+      cvx += (dvx - cvx) * k;
+      cvz += (dvz - cvz) * k;
+      const nl = Math.hypot(cvx, cvz) || 1;
+      o.vx = (cvx / nl) * o.speed;
+      o.vz = (cvz / nl) * o.speed;
+      o.pos.x += o.vx * dt;
+      o.pos.z += o.vz * dt;
+      o.mesh.position.set(o.pos.x, b.cy * 0.7 + Math.sin(this.t * 4 + i) * 0.3, o.pos.z);
+      let kill = o.life <= 0;
+      const pd = Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z);
+      if (pd < 0.6 && player.y < 1.6) {
+        if (cb.onPlayerHit) cb.onPlayerHit(o.dmg);
+        kill = true;
+      }
+      if (Math.abs(o.pos.x) > ARENA.half - 0.3 || Math.abs(o.pos.z) > ARENA.half - 0.3) kill = true;
+      if (kill) {
+        this.group.remove(o.mesh);
+        o.mesh.geometry.dispose();
+        o.mesh.material.dispose();
+        b.orbs.splice(i, 1);
+      }
+    }
+  }
+
+  // M9: MORIS-9 (NÚCLEO) — la IA es la jefa final. 3 fases con protocolos telegrafados.
+  _moris9(b, dt, player, cb, P2, P3) {
+    b.cy = b.y + Math.sin(b.t * 1.1) * 0.4;
+    // movimiento: lissajous alrededor del centro (en P3 se acerca)
+    const cx = P3 ? player.pos.x * 0.25 : 0;
+    const cz = P3 ? player.pos.z * 0.25 - 3 : -2;
+    const tx = cx + Math.sin(b.t * 0.7) * 7;
+    const tz = cz + Math.sin(b.t * 0.9 + 1.3) * 7;
+    b.pos.x += (tx - b.pos.x) * Math.min(1, dt * 1.4);
+    b.pos.z += (tz - b.pos.z) * Math.min(1, dt * 1.4);
+
+    // FASE 1/2: ráfagas radiales desde su posición
+    b.burstT -= dt;
+    if (b.burstT <= 0) {
+      b.burstT = P3 ? 3.5 : P2 ? 4.5 : 6;
+      const rings = P3 ? 2 : 1;
+      const n = P3 ? 16 : 12;
+      for (let rg = 0; rg < rings; rg++) {
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + rg * 0.25;
+          this._bossProjectile(
+            { x: b.pos.x, y: b.cy, z: b.pos.z },
+            { x: Math.cos(a) * (9 + rg * 3), y: 0, z: Math.sin(a) * (9 + rg * 3) },
+            20, P3 ? 0xff3e4e : 0xff8ea0, 1.8, 0.22,
+          );
+        }
+      }
+      sfx.shot('moris12');
+    }
+
+    // FASE 2+: láseres en cruz telegrafados
+    if (!P2) return;
+    b.laserT -= dt;
+    if (b.laserT <= 0) {
+      b.laserT = P3 ? 4 : 6;
+      const lines = P3 ? 3 : 2;
+      for (let i = 0; i < lines; i++) {
+        const vertical = Math.random() < 0.5;
+        const off = (Math.random() * 2 - 1) * (ARENA.half - 3);
+        this._telegraphBand(vertical, off, 1.2, '#ff3e4e', () => {
+          if (this.boss && !this.boss.dying) {
+            this.walls.push(this._makeLaserWall(vertical, off, P3));
+          }
+        });
+      }
+      sfx.shot('riell');
+    }
+
+    // FASE 3: orbes de censura + invocaciones
+    if (P3) {
+      b.orbT -= dt;
+      if (b.orbT <= 0) {
+        b.orbT = 5;
+        for (let i = 0; i < 4; i++) this._spawnOrb(b, 5.6, 22, 0xff3e4e);
+      }
+      this._updateOrbs(b, dt, player, cb);
+      b.summonT -= dt;
+      if (b.summonT <= 0) {
+        b.summonT = 8;
+        const a = Math.random() * Math.PI * 2;
+        const p = { x: clamp(b.pos.x + Math.cos(a) * 4, -ARENA.half + 2, ARENA.half - 2), z: clamp(b.pos.z + Math.sin(a) * 4, -ARENA.half + 2, ARENA.half - 2) };
+        this.enemySys.spawn('dron', p, this.sectorIdx);
+        this.enemySys.spawn('sprinter', p, this.sectorIdx);
+      }
+    }
+  }
+
+  _makeLaserWall(vertical, off, P3) {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(vertical ? 1.2 : ARENA.half * 2, 2.6),
+      new THREE.MeshBasicMaterial({
+        color: 0xff3e4e, transparent: true, opacity: 0.7,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      }),
+    );
+    mesh.position.set(vertical ? off : 0, 1.3, vertical ? 0 : off);
+    if (!vertical) mesh.rotation.y = Math.PI / 2;
+    this.group.add(mesh);
+    return { vertical, off, t: 0, dur: 0.9, dmg: P3 ? 32 : 30, mesh, hit: false };
   }
 
   // ------------------------------------------------------------- telegrafos
@@ -545,6 +809,20 @@ export class BossSystem {
     if (this.boss) {
       this.group.remove(this.boss.sprite);
       this.boss.sprite.material.dispose();
+      if (this.boss.ghost) {
+        this.group.remove(this.boss.ghost);
+        this.boss.ghost.material.dispose();
+      }
+      for (const o of this.boss.orbs) {
+        this.group.remove(o.mesh);
+        o.mesh.geometry.dispose();
+        o.mesh.material.dispose();
+      }
+      if (this.boss.lava) {
+        this.group.remove(this.boss.lava.mesh);
+        this.boss.lava.mesh.geometry.dispose();
+        this.boss.lava.mesh.material.dispose();
+      }
       this.boss = null;
     }
     for (const tg of this.telegraphs) {
