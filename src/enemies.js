@@ -64,6 +64,7 @@ export class EnemySystem {
       orbitA: Math.random() * Math.PI * 2,
       phase: Math.random() * 10,
       size: Math.max(T.w, T.h) * 0.45,
+      cy: T.fly ? 1.25 : T.h / 2, // centro de la hitbox (lo mantiene _updateEnemy)
       sprite,
     };
     e.damage = (d) => this.damageEnemy(e, d);
@@ -254,7 +255,8 @@ export class EnemySystem {
     }
 
     // sprite
-    const centerY = T.fly ? e.y + 0.1 : e.y + T.h / 2;
+    e.cy = T.fly ? e.y + 0.1 : e.y + T.h / 2;
+    const centerY = e.cy;
     e.sprite.position.set(e.pos.x, centerY, e.pos.z);
     const wob = 1 + Math.sin(e.phase * 6) * 0.03;
     e.sprite.scale.set(T.w * wob, T.h * wob, 1);

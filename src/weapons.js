@@ -45,19 +45,19 @@ function camDir(yaw, pitch) {
   return { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
 }
 
-// rayo vs esferas de enemigos
+// rayo vs esferas de enemigos (y jefes: comparten el mismo contrato pos/cy/size)
 function raycastEnemies(origin, dir, enemies) {
   const hits = [];
   for (const e of enemies) {
     if (e.dead) continue;
     const cx = e.pos.x;
-    const cy = e.pos.y + e.height * 0.55;
+    const cy = e.cy ?? 1;
     const cz = e.pos.z;
     const ox = origin.x - cx;
     const oy = origin.y - cy;
     const oz = origin.z - cz;
     const b = ox * dir.x + oy * dir.y + oz * dir.z;
-    const r = e.radius;
+    const r = e.size ?? 0.6;
     const c = ox * ox + oy * oy + oz * oz - r * r;
     const disc = b * b - c;
     if (disc < 0) continue;
@@ -362,10 +362,10 @@ export class Weapons {
     for (const e of this._enemyList(enemies)) {
       if (e.dead) continue;
       const dx = e.pos.x - o.x;
-      const dy = e.pos.y + e.height * 0.55 - o.y;
+      const dy = (e.cy ?? 1) - o.y;
       const dz = e.pos.z - o.z;
       const d = Math.hypot(dx, dy, dz);
-      if (d > 1.9 + e.radius) continue;
+      if (d > 1.9 + (e.size ?? 0.6)) continue;
       const dot = (dx * dir.x + dy * dir.y + dz * dir.z) / (d || 1);
       if (dot < 0.4) continue;
       if (e.damage(this.def.dmg)) hit = true;
@@ -519,9 +519,9 @@ export class Weapons {
       if (!dead && this.esys) {
         for (const e of this._enemyList(this.esys)) {
           if (e.dead) continue;
-          const cy = e.y + e.T.h * 0.5;
+          const cy = e.cy ?? 1;
           const d = Math.hypot(e.pos.x - p.pos.x, cy - p.pos.y, e.pos.z - p.pos.z);
-          if (d < e.size + 0.25) {
+          if (d < (e.size ?? 0.6) + 0.25) {
             if (p.kind === 'asador') {
               if (!p.hit.has(e)) {
                 p.hit.add(e);

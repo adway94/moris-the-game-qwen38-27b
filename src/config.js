@@ -18,7 +18,7 @@ export const ARENA = {
   wallH: 4,
 };
 
-// Los 5 sectores: paleta, obstáculos [x, z, w, d, h] y oleadas (se llenan en M7/M9).
+// Los 5 sectores: paleta, obstáculos [x, z, w, d, h], oleadas y jefe.
 // h >= 1.4 bloquea; h < 1.4 es una caja que se puede saltar.
 export const SECTORS = [
   {
@@ -29,7 +29,12 @@ export const SECTORS = [
       [7, 6, 1.8, 1.8, 4], [-8, 5, 1.8, 1.8, 4], [6, -8, 1.8, 1.8, 4], [-6, -7, 1.8, 1.8, 4],
       [0, 10.5, 3, 1, 1.1],
     ],
-    waves: [],
+    waves: [
+      ['dron', 'dron', 'dron'],
+      ['dron', 'dron', 'dron', 'sprinter', 'sprinter'],
+      ['dron', 'dron', 'sprinter', 'sprinter', 'tanque'],
+    ],
+    boss: 'criopylot',
   },
   {
     name: 'INVERNADERO',
@@ -39,7 +44,13 @@ export const SECTORS = [
       [0, 0, 3.4, 3.4, 1.1],
       [9, 9, 1.2, 1.2, 1.2], [-9, 9, 1.2, 1.2, 1.2], [9, -9, 1.2, 1.2, 1.2], [-9, -9, 1.2, 1.2, 1.2],
     ],
-    waves: [],
+    waves: [
+      ['dron', 'dron', 'sprinter', 'sprinter'],
+      ['escupidor', 'escupidor', 'dron', 'dron'],
+      ['sprinter', 'sprinter', 'sprinter', 'manchudo', 'manchudo'],
+      ['tanque', 'tanque', 'volador', 'volador'],
+    ],
+    boss: 'padre',
   },
   {
     name: 'REACTOR',
@@ -49,7 +60,13 @@ export const SECTORS = [
       [0, 0, 3, 3, 1.5],
       [10, 0, 1.2, 1.2, 1.2], [-10, 0, 1.2, 1.2, 1.2], [0, 10, 1.2, 1.2, 1.2], [0, -10, 1.2, 1.2, 1.2],
     ],
-    waves: [],
+    waves: [
+      ['sprinter', 'sprinter', 'sprinter', 'dron', 'dron'],
+      ['escupidor', 'escupidor', 'escupidor', 'sprinter', 'sprinter'],
+      ['tanque', 'tanque', 'manchudo', 'manchudo'],
+      ['volador', 'volador', 'volador', 'escupidor', 'escupidor', 'dron', 'dron'],
+    ],
+    boss: 'fundidor',
   },
   {
     name: 'CRIPTA',
@@ -59,7 +76,14 @@ export const SECTORS = [
       [6, 6, 1.4, 1.4, 3], [-6, 6, 1.4, 1.4, 3], [6, -6, 1.4, 1.4, 3], [-6, -6, 1.4, 1.4, 3],
       [0, 11, 2, 1, 1.4], [0, -11, 2, 1, 1.4],
     ],
-    waves: [],
+    waves: [
+      ['volador', 'volador', 'volador', 'sprinter', 'sprinter'],
+      ['escupidor', 'escupidor', 'escupidor', 'manchudo', 'manchudo'],
+      ['tanque', 'tanque', 'volador', 'volador'],
+      ['sprinter', 'sprinter', 'sprinter', 'sprinter', 'escupidor', 'escupidor'],
+      ['tanque', 'tanque', 'manchudo', 'manchudo', 'manchudo', 'dron', 'dron'],
+    ],
+    boss: 'confesor',
   },
   {
     name: 'NÚCLEO',
@@ -68,6 +92,13 @@ export const SECTORS = [
     obstacles: [
       [9, 9, 1.2, 1.2, 1], [-9, 9, 1.2, 1.2, 1], [9, -9, 1.2, 1.2, 1], [-9, -9, 1.2, 1.2, 1],
     ],
-    waves: [],
+    waves: [
+      ['dron', 'dron', 'dron', 'dron', 'sprinter', 'sprinter'],
+      ['tanque', 'tanque', 'escupidor', 'escupidor', 'escupidor'],
+      ['volador', 'volador', 'volador', 'volador', 'manchudo', 'manchudo'],
+      ['tanque', 'tanque', 'tanque', 'sprinter', 'sprinter', 'sprinter', 'sprinter'],
+      ['tanque', 'tanque', 'escupidor', 'escupidor', 'escupidor', 'volador', 'volador', 'volador', 'dron', 'dron', 'dron'],
+    ],
+    boss: 'moris9',
   },
 ];

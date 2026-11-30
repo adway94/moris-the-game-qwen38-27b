@@ -9,6 +9,7 @@ import { Arena } from './arena.js';
 import { Hud } from './hud.js';
 import { Weapons } from './weapons.js';
 import { EnemySystem } from './enemies.js';
+import { BossSystem, BOSS_DEFS } from './bosses.js';
 import { initAudio, setMuted, isMuted, sfx, startMusic, stopMusic, setMusicDucked, isMusicPlaying } from './audio.js';
 
 const gl = document.getElementById('gl');
@@ -35,6 +36,10 @@ const game = {
   lives: 3,
   time: 0,
   t: 0, // tiempo de juego continuo (para animaciones)
+  phase: 'spawn', // spawn | waves | intermission | boss | clear
+  phaseT: 1.5,
+  waveIdx: -1,
+  bossDied: false,
 };
 
 let arena = new Arena(scene, 0);
@@ -43,10 +48,19 @@ player.respawn();
 const hud = new Hud(hudCanvas);
 const weapons = new Weapons(scene);
 const enemySys = new EnemySystem(scene);
-let enemies = enemySys; // alias para el loop
+const bossSys = new BossSystem(scene, enemySys);
 let killfeed = [];
-let waveCooldown = 0;
 let deathT = 0;
+
+// objetivos disparables: enemigos + jefe (mismo contrato pos/cy/size/damage)
+const targets = {
+  get enemies() {
+    const arr = enemySys.enemies.filter((e) => !e.dying);
+    const b = bossSys.boss;
+    if (b && !b.dying) arr.push(b);
+    return arr;
+  },
+};
 
 enemySys.onKill = (e) => {
   game.score += e.T.score;
@@ -54,9 +68,36 @@ enemySys.onKill = (e) => {
   if (killfeed.length > 5) killfeed.shift();
 };
 
+bossSys.onBossDie = (b) => {
+  game.bossDied = true;
+  game.score += 1000;
+};
+
 function killPush(text, color) {
   killfeed.push({ text, t: 3, color });
   if (killfeed.length > 5) killfeed.shift();
+}
+
+function nextSector() {
+  if (game.sector + 1 >= SECTORS.length) {
+    // M9: pantalla de victoria real
+    showOverlay('SECTOR COMPLETADO', ['victoria final: M9', 'por ahora, descansá']);
+    game.state = 'pause';
+    return;
+  }
+  game.sector++;
+  enemySys.clear();
+  weapons.clearFx();
+  bossSys.clear();
+  arena.dispose();
+  arena = new Arena(scene, game.sector);
+  player.respawn();
+  game.waveIdx = -1;
+  game.phase = 'spawn';
+  game.phaseT = 1.5;
+  game.bossDied = false;
+  startMusic(game.sector);
+  killPush(`SECTOR: ${SECTORS[game.sector].name}`, '#9ff2ff');
 }
 
 // --- overlay DOM (título/pausa; se pule en M10) ---
@@ -115,7 +156,7 @@ function frame(now) {
     if (wasGround && !player.onGround) sfx.jump();
     else if (!wasGround && player.onGround) sfx.land();
     weapons.update(dt, input);
-    weapons.tryFire(dt, input, player, enemies, arena);
+    weapons.tryFire(dt, input, player, targets, arena);
     weapons.updateFx(dt);
 
     // enemigos
@@ -134,15 +175,52 @@ function frame(now) {
         }
       },
     });
+    // jefe
+    bossSys.update(dt, player, {
+      onPlayerHit: (d) => {
+        if (player.damage(d)) sfx.hurt();
+      },
+    });
 
-    // oleada de prueba (M7: sistema de oleadas real)
-    if (!player.dead && enemySys.aliveCount() === 0) {
-      waveCooldown += dt;
-      if (waveCooldown > 2) {
-        waveCooldown = 0;
-        enemySys.spawnWave(['dron', 'dron', 'sprinter', 'tanque'], player, game.sector);
-        killPush('¡OLEADA ENTRANTE!', '#9ff2ff');
+    // --- flujo del sector: oleadas → jefe → clear ---
+    game.phaseT -= dt;
+    const S = SECTORS[game.sector];
+    if (game.phase === 'spawn') {
+      if (game.phaseT <= 0) game.phase = 'waves';
+    } else if (game.phase === 'waves') {
+      if (enemySys.aliveCount() === 0) {
+        if (game.waveIdx + 1 < S.waves.length) {
+          game.phase = 'intermission';
+          game.phaseT = 1.8;
+          killPush('OLEADA LIMPIA', '#5dff6e');
+        } else {
+          game.phase = 'boss';
+          game.phaseT = 2.2;
+          game.bossDied = false;
+          killPush('¡ALGO GRANDE SE ACERCA!', '#ff3e4e');
+        }
       }
+    } else if (game.phase === 'intermission') {
+      if (game.phaseT <= 0) {
+        game.waveIdx++;
+        enemySys.spawnWave(S.waves[game.waveIdx], player, game.sector);
+        game.phase = 'waves';
+        killPush(`OLEADA ${game.waveIdx + 1}/${S.waves.length}`, '#9ff2ff');
+      }
+    } else if (game.phase === 'boss') {
+      if (game.phaseT <= 0 && !bossSys.boss && !game.bossDied) {
+        bossSys.spawnBoss(S.boss, { x: 0, z: -9 }, game.sector);
+        startMusic(game.sector, true);
+        killPush(`JEFE: ${BOSS_DEFS[S.boss].name}`, '#ff3e4e');
+      }
+      if (game.bossDied && !bossSys.boss) {
+        game.phase = 'clear';
+        game.phaseT = 2.2;
+        killPush('JEFE ELIMINADO  +1000', '#ffd23e');
+        stopMusic();
+      }
+    } else if (game.phase === 'clear') {
+      if (game.phaseT <= 0) nextSector();
     }
 
     // muerte simple (M8: vidas y guardado)
@@ -186,6 +264,9 @@ function frame(now) {
     reserve: slot.reserve,
     ammoLow: slot.mag === 0 || (slot.mag >= 0 && slot.reserve === 0),
     reloading: weapons.reloading > 0 ? 1 - weapons.reloading / weapons.def.reload : 0,
+    boss: bossSys.boss && !bossSys.boss.dying
+      ? { name: bossSys.boss.def.name, frac: bossSys.boss.hp / bossSys.boss.maxHp }
+      : null,
     killfeed,
     message: player.dead ? 'SISTEMA: REPARANDO OPERADOR...' : null,
   });

@@ -22,7 +22,28 @@ export class Hud {
     this._health(s);
     this._weapon(s);
     this._killfeed(s);
+    this._boss(s);
     this._message(s);
+  }
+
+  _boss(s) {
+    if (!s.boss) return;
+    const g = this.ctx;
+    const w = 190;
+    const x = W / 2 - w / 2;
+    const y = 22;
+    g.fillStyle = 'rgba(0,0,0,0.6)';
+    g.fillRect(x - 3, y - 3, w + 6, 14);
+    g.font = '7px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.fillStyle = '#ff9a9a';
+    g.fillText(s.boss.name, W / 2, y);
+    g.fillStyle = '#2a0a10';
+    g.fillRect(x, y + 8, w, 3);
+    g.fillStyle = '#ff3e4e';
+    g.fillRect(x, y + 8, Math.round(w * Math.max(0, s.boss.frac)), 3);
+    g.textAlign = 'left';
   }
 
   _message(s) {
