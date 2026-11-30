@@ -105,7 +105,7 @@ writeFileSync(
   JSON.stringify({ name: 'three', version: '0.160.0', type: 'module', main: 'three.module.min.js' }),
 );
 const pureMods = files.filter((f) => ['config.js', 'save.js', 'story.js'].includes(f));
-if (pureMods.length) execSync(`mkdir -p "${smoke}/src" && cp "${SRC}"/${pureMods.map((f) => f).join(' ')} "${smoke}/src/"`);
+if (pureMods.length) execSync(`mkdir -p "${smoke}/src" && cp ${pureMods.map((f) => `"${SRC}/${f}"`).join(' ')} "${smoke}/src/"`);
 writeFileSync(
   path.join(smoke, 'shim.mjs'),
   `globalThis.localStorage = { _d: {}, getItem(k){ return this._d[k] ?? null; }, setItem(k, v){ this._d[k] = String(v); }, removeItem(k){ delete this._d[k]; } };\nexport {};\n`,

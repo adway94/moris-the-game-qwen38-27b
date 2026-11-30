@@ -27,6 +27,37 @@
   #overlay .ov-line { font-size: 12px; letter-spacing: 3px; margin: 3px 0; opacity: 0.85; }
   #overlay .ov-hint { margin-top: 26px; font-size: 11px; letter-spacing: 2px; animation: blink 1.2s steps(2) infinite; }
   #overlay[hidden] { display: none; }
+  .ov-actions { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .ov-btn {
+    font-size: 13px; letter-spacing: 2px; padding: 6px 18px; cursor: pointer;
+    border: 1px solid rgba(159, 242, 255, 0.4); background: rgba(53, 232, 255, 0.06);
+  }
+  .ov-btn:hover { background: rgba(53, 232, 255, 0.18); color: #ffffff; }
+  #fade {
+    position: fixed; inset: 0; z-index: 15; background: #000;
+    opacity: 0; pointer-events: none;
+  }
+  #terminal {
+    position: fixed; inset: 0; z-index: 20;
+    background: #020a06; overflow: hidden; cursor: pointer;
+  }
+  #terminal[hidden] { display: none; }
+  #terminal pre.term-text {
+    margin: 0; padding: 4vh 6vw; height: 100%; box-sizing: border-box;
+    color: #33ff66; font-family: monospace; font-size: 15px; line-height: 1.55;
+    text-shadow: 0 0 6px rgba(51, 255, 102, 0.55);
+    white-space: pre-wrap; overflow: hidden;
+    animation: crt-flicker 0.12s infinite;
+  }
+  @keyframes crt-flicker { 50% { opacity: 0.96; } }
+  #terminal::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px);
+  }
+  #terminal::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.5) 100%);
+  }
   @keyframes blink { 50% { opacity: 0.25; } }
 </style>
 <script type="importmap">
@@ -41,6 +72,8 @@
 <body>
 <canvas id="gl" width="480" height="270"></canvas>
 <canvas id="hud" width="480" height="270"></canvas>
+<div id="fade"></div>
+<div id="terminal" hidden></div>
 <div id="overlay" hidden></div>
 <script type="module" src="./src/main.js"></script>
 </body>

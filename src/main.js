@@ -1,5 +1,6 @@
-// MORIS // ARENA — boot, game loop y estados (title/play/pause).
-// M2: arena por sector + jugador con pointer lock + HUD base.
+// MORIS // ARENA — boot, game loop y estados.
+// Estados: title | play | pause | terminal.
+// Flujo: title → terminal intro → play (oleadas → jefe → ascensor → terminal → sector siguiente)
 import * as THREE from 'three';
 import { W, H, SECTORS, PLAYER } from './config.js';
 import { Retro } from './retro.js';
@@ -10,11 +11,16 @@ import { Hud } from './hud.js';
 import { Weapons } from './weapons.js';
 import { EnemySystem } from './enemies.js';
 import { BossSystem, BOSS_DEFS } from './bosses.js';
+import { Terminal } from './terminal.js';
+import { STORY } from './story.js';
+import { loadSave, writeSave, clearSave } from './save.js';
 import { initAudio, setMuted, isMuted, sfx, startMusic, stopMusic, setMusicDucked, isMusicPlaying } from './audio.js';
 
 const gl = document.getElementById('gl');
 const hudCanvas = document.getElementById('hud');
 const overlay = document.getElementById('overlay');
+const termEl = document.getElementById('terminal');
+const fade = document.getElementById('fade');
 
 // --- renderer + pipeline ---
 const retro = new Retro(gl, W, H);
@@ -30,16 +36,17 @@ input.attach(gl);
 
 // --- estado del juego ---
 const game = {
-  state: 'title', // title | play | pause
+  state: 'title', // title | play | pause | terminal
   sector: 0,
   score: 0,
   lives: 3,
   time: 0,
   t: 0, // tiempo de juego continuo (para animaciones)
-  phase: 'spawn', // spawn | waves | intermission | boss | clear
+  phase: 'spawn', // spawn | waves | intermission | boss | clear | elevator
   phaseT: 1.5,
   waveIdx: -1,
   bossDied: false,
+  victory: false,
 };
 
 let arena = new Arena(scene, 0);
@@ -49,6 +56,8 @@ const hud = new Hud(hudCanvas);
 const weapons = new Weapons(scene);
 const enemySys = new EnemySystem(scene);
 const bossSys = new BossSystem(scene, enemySys);
+const terminal = new Terminal(termEl);
+
 let killfeed = [];
 let deathT = 0;
 
@@ -78,19 +87,33 @@ function killPush(text, color) {
   if (killfeed.length > 5) killfeed.shift();
 }
 
-function nextSector() {
-  if (game.sector + 1 >= SECTORS.length) {
-    // M9: pantalla de victoria real
-    showOverlay('SECTOR COMPLETADO', ['victoria final: M9', 'por ahora, descansá']);
-    game.state = 'pause';
-    return;
-  }
-  game.sector++;
+// --- construcción / reinicio de sectores ---
+function rebuildSector() {
   enemySys.clear();
   weapons.clearFx();
   bossSys.clear();
   arena.dispose();
   arena = new Arena(scene, game.sector);
+}
+
+function startCampaign(sector, lives) {
+  game.sector = sector;
+  game.lives = lives;
+  game.score = 0;
+  rebuildSector();
+  player.respawn();
+  game.phase = 'spawn';
+  game.phaseT = 1.5;
+  game.waveIdx = -1;
+  game.bossDied = false;
+  game.victory = false;
+  const sv = loadSave();
+  writeSave({ sector, lives, best: sv ? sv.best : 0 });
+}
+
+function nextSector() {
+  game.sector++;
+  rebuildSector();
   player.respawn();
   game.waveIdx = -1;
   game.phase = 'spawn';
@@ -100,12 +123,43 @@ function nextSector() {
   killPush(`SECTOR: ${SECTORS[game.sector].name}`, '#9ff2ff');
 }
 
-// --- overlay DOM (título/pausa; se pule en M10) ---
-function showOverlay(title, lines) {
+function toTitle() {
+  game.state = 'title';
+  const sv = loadSave();
+  game.sector = sv ? sv.sector : 0;
+  game.lives = sv ? sv.lives : 3;
+  game.score = 0;
+  rebuildSector();
+  player.respawn();
+  game.phase = 'spawn';
+  game.phaseT = 1.5;
+  game.waveIdx = -1;
+  stopMusic();
+  fade.style.opacity = '0';
+  showTitle();
+}
+
+// --- pantallas ---
+function showTitle() {
+  const sv = loadSave();
+  let html =
+    '<div class="ov-title">MORIS // ARENA</div>' +
+    '<div class="ov-line">estación CÓRDOBA-7 · boomer-shooter orbital</div>' +
+    '<div class="ov-line" style="opacity:.55">WASD mover · mouse apuntar · R recargar · 1-0 armas · T retro · M silencio</div>';
+  if (sv && sv.best > 0) html += `<div class="ov-line" style="opacity:.7">récord: ${sv.best}</div>`;
+  html += '<div class="ov-actions">';
+  html += '<div class="ov-btn" data-act="new">[ EMPEZAR CAMPAÑA ]</div>';
+  if (sv) html += `<div class="ov-btn" data-act="cont">[ CONTINUAR — sector ${sv.sector + 1} · vidas ${sv.lives} ]</div>`;
+  html += '</div>';
+  overlay.innerHTML = html;
+  overlay.hidden = false;
+}
+
+function showPause() {
   overlay.innerHTML =
-    `<div class="ov-title">${title}</div>` +
-    lines.map((l) => `<div class="ov-line">${l}</div>`).join('') +
-    `<div class="ov-hint">[ CLIC PARA CONTINUAR ]</div>`;
+    '<div class="ov-title">PAUSA</div>' +
+    '<div class="ov-line">el ascensor te espera</div>' +
+    '<div class="ov-hint">[ CLIC PARA VOLVER ]</div>';
   overlay.hidden = false;
 }
 
@@ -117,22 +171,43 @@ function startPlay() {
   if (!isMusicPlaying()) startMusic(game.sector);
 }
 
-overlay.addEventListener('click', () => {
-  if (game.state === 'title' || game.state === 'pause') {
+function showTerminal(lines, onComplete) {
+  terminal.show(lines, onComplete);
+  game.state = 'terminal';
+}
+
+// --- eventos de overlay ---
+overlay.addEventListener('click', (e) => {
+  if (game.state === 'title') {
+    initAudio();
+    sfx.click();
+    const btn = e.target.closest('.ov-btn');
+    const act = btn ? btn.dataset.act : 'new';
+    const sv = loadSave();
+    if (act === 'cont' && sv) {
+      startCampaign(sv.sector, sv.lives);
+    } else {
+      clearSave();
+      startCampaign(0, 3);
+    }
+    showTerminal(STORY.intro, () => startPlay());
+  } else if (game.state === 'pause') {
     initAudio();
     sfx.click();
     startPlay();
   }
 });
-input.onLockChange((locked) => {
-  if (!locked && game.state === 'play') {
+
+input.onLockChange((locked, self) => {
+  if (!locked && !self && game.state === 'play') {
     game.state = 'pause';
     setMusicDucked(true);
     sfx.ui();
-    showOverlay('PAUSA', ['el ascensor te espera', 'ESC o clic para volver']);
+    showPause();
   }
 });
-showOverlay('MORIS // ARENA', ['estación CÓRDOBA-7', 'clic para empezar']);
+
+showTitle();
 
 // --- loop ---
 let last = performance.now();
@@ -148,7 +223,9 @@ function frame(now) {
     sfx.ui();
   }
 
-  if (game.state === 'play') {
+  if (game.state === 'terminal') {
+    terminal.update(dt, input);
+  } else if (game.state === 'play') {
     const { dx, dy } = input.consumeMouse();
     player.look(dx, dy);
     const wasGround = player.onGround;
@@ -182,7 +259,7 @@ function frame(now) {
       },
     });
 
-    // --- flujo del sector: oleadas → jefe → clear ---
+    // --- flujo del sector: oleadas → jefe → ascensor → terminal ---
     game.phaseT -= dt;
     const S = SECTORS[game.sector];
     if (game.phase === 'spawn') {
@@ -214,22 +291,55 @@ function frame(now) {
         killPush(`JEFE: ${BOSS_DEFS[S.boss].name}`, '#ff3e4e');
       }
       if (game.bossDied && !bossSys.boss) {
-        game.phase = 'clear';
-        game.phaseT = 2.2;
+        game.lives = Math.min(5, game.lives + 1);
+        const best = Math.max((loadSave() || { best: 0 }).best, game.score);
+        game.victory = game.sector + 1 >= SECTORS.length;
+        if (game.victory) {
+          writeSave({ sector: SECTORS.length - 1, lives: game.lives, best });
+        } else {
+          writeSave({ sector: game.sector + 1, lives: game.lives, best });
+        }
+        game.phase = 'elevator';
+        game.phaseT = 2.5;
         killPush('JEFE ELIMINADO  +1000', '#ffd23e');
         stopMusic();
+        sfx.elevator();
+        input.unlock();
       }
-    } else if (game.phase === 'clear') {
-      if (game.phaseT <= 0) nextSector();
+    } else if (game.phase === 'elevator') {
+      const k = 1 - game.phaseT / 2.5;
+      fade.style.opacity = String(Math.min(1, Math.max(0, k * 1.5)));
+      if (game.phaseT <= 0) {
+        game.phase = 'terminal'; // no se procesa: lo maneja el estado terminal
+        if (game.victory) {
+          showTerminal(STORY.victory, () => toTitle());
+        } else {
+          showTerminal(STORY.sectors[game.sector].lines, () => {
+            nextSector();
+            startPlay();
+            fade.style.opacity = '0';
+          });
+        }
+      }
     }
 
-    // muerte simple (M8: vidas y guardado)
+    // muerte del jugador: vidas (M8)
     if (player.dead) {
       deathT += dt;
-      if (deathT > 1.8) {
+      if (deathT > 1.4) {
         deathT = 0;
-        player.respawn();
-        killPush('MORIS-9: te reparé. No me lo agradezcas.', '#5dff6e');
+        game.lives--;
+        if (game.lives <= 0) {
+          stopMusic();
+          sfx.ui();
+          input.unlock();
+          const best = Math.max((loadSave() || { best: 0 }).best, game.score);
+          writeSave({ sector: game.sector, lives: 3, best });
+          showTerminal(STORY.gameOver, () => toTitle());
+        } else {
+          player.respawn();
+          killPush(`MORIS-9: te reparé. Quedan ${game.lives}. No me lo agradezcas.`, '#5dff6e');
+        }
       }
     }
 

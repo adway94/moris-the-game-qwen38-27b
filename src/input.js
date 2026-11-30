@@ -41,7 +41,9 @@ export class Input {
     }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
-      for (const fn of this.lockListeners) fn(this.locked);
+      const self = this._selfUnlock;
+      this._selfUnlock = false;
+      for (const fn of this.lockListeners) fn(this.locked, self);
     });
     // Evitar contexto derecho al apretar con el mouse
     window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -63,7 +65,10 @@ export class Input {
   }
 
   unlock() {
-    if (this.locked) document.exitPointerLock();
+    if (this.locked) {
+      this._selfUnlock = true;
+      document.exitPointerLock();
+    }
   }
 
   consumeMouse() {
